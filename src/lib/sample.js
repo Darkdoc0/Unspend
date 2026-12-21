@@ -3,4 +3,4 @@ import csv from '../../public/sample-statement.csv?raw';
 import { detectSubscriptions, parseStatementCsv } from '../engine/detect.js';
 
 export const sampleRows = parseStatementCsv(csv);
-export const analyseSample = () => detectSubscriptions(sampleRows);
+export const analyseSample = (corrections) => detectSubscriptions(sampleRows, { corrections });

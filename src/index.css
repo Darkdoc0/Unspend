@@ -264,6 +264,25 @@ p { margin: 0; text-wrap: pretty; }
 .tag.is-loss { color: var(--loss); }
 .tag.is-soon { color: var(--warn); }
 .report-foot { margin-top: 28px; color: var(--ink-2); font-size: 14px; }
+/* Corrections: quiet until wanted, so the table still reads as a ledger */
+.ledger-table .row-action { text-align: right; white-space: nowrap; padding-right: 0; }
+.correct-btn { font-size: 13px; color: var(--ink-3); }
+.correct-btn:hover, .correct-btn:focus-visible { color: var(--ink); }
+.others { margin-top: 56px; }
+.others h2 { font-family: var(--serif); font-size: 28px; font-weight: 500; margin: 0 0 8px; }
+.others-lede { color: var(--ink-2); max-width: 62ch; margin: 0 0 16px; }
+.others summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.others-list { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--ink); }
+.others-list li { display: grid; grid-template-columns: minmax(0, 1fr) 7rem 9rem 10rem; gap: 12px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.others-name { font-family: var(--serif); font-size: 18px; text-transform: capitalize; overflow-wrap: anywhere; }
+.others-list .cap { text-transform: capitalize; color: var(--ink-2); }
+.others-list .num { text-align: right; font-variant-numeric: tabular-nums; }
+.others-list .row-action { text-align: right; }
+@media (max-width: 760px) {
+  .others-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .others-list .cap { display: none; }
+  .others-list .row-action { grid-column: 1 / -1; text-align: left; }
+}
 
 /* ---------- Phones: a composition of their own, not a shrunk desktop ---------- */
 @media (max-width: 760px) {

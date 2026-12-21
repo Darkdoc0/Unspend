@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { detectSubscriptions, parseStatementCsv, normalizeVendor } from './detect.js';
+import { detectSubscriptions, parseStatementCsv, normalizeVendor, summarize } from './detect.js';
 
 const asOf = new Date('2026-12-10');
 
@@ -66,4 +66,45 @@ test('vendor names match whole words only', () => {
   assert.equal(normalizeVendor('ASANA INC SAN FRANCISCO').vendor, 'Asana');
   assert.equal(normalizeVendor('ZOOM.US 888-799-9666').vendor, 'Zoom');
   assert.equal(normalizeVendor('CLAUDE.AI SUBSCRIPTION').vendor, 'Anthropic');
+});
+
+test('an overlap reached through two groups is reported and costed once', () => {
+  const months = ['2026-09-01', '2026-10-01', '2026-11-01', '2026-12-01'];
+  const rows = [
+    ...months.map((date) => ({ date, description: 'GOOGLE WORKSPACE', amount: 1000 })),
+    ...months.map((date) => ({ date, description: 'MICROSOFT 365', amount: 2000 })),
+  ];
+  const r = detectSubscriptions(rows, { asOf });
+  assert.deepEqual(r.overlaps, [['Google Workspace', 'Microsoft 365']]);
+  assert.equal(r.overlapSavings, 1000);
+});
+
+test('brands that are ordinary words match only their billing names', () => {
+  assert.equal(normalizeVendor('LINEAR MOTORS PVT LTD').known, false);
+  assert.equal(normalizeVendor('MIRO TRADERS').known, false);
+  assert.equal(normalizeVendor('HANDLOOM HOUSE').known, false);
+  assert.equal(normalizeVendor('LINEAR ORBIT INC LINEAR.APP USD').vendor, 'Linear');
+  assert.equal(normalizeVendor('MIRO.COM AMSTERDAM').vendor, 'Miro');
+  assert.equal(normalizeVendor('LOOM, INC. SAN FRANCISCO').vendor, 'Loom');
+});
+
+test('corrections move a payee in or out of software and re-total without the statement', () => {
+  const months = ['2026-09-06', '2026-10-06', '2026-11-06', '2026-12-06'];
+  const rows = [
+    ...months.map((date) => ({ date, description: 'REFRENS INVOICING', amount: 2000 })),
+    ...months.map((date) => ({ date, description: 'SLACK TECHNOLOGIES', amount: 4200 })),
+  ];
+  const plain = detectSubscriptions(rows, { asOf });
+  assert.deepEqual(plain.subscriptions.map((s) => s.vendor), ['Slack']);
+  assert.deepEqual(plain.others.map((s) => s.vendor), ['refrens invoicing']);
+
+  const corrected = summarize(plain, { asOf, corrections: { 'refrens invoicing': true, Slack: false } });
+  assert.deepEqual(corrected.subscriptions.map((s) => [s.vendor, s.corrected]), [['refrens invoicing', true]]);
+  assert.equal(corrected.totalMonthly, 2000);
+  assert.equal(corrected.otherRecurring, 1);
+});
+
+test('an unknown vendor groups the same way whatever the payment channel prefix', () => {
+  const names = ['POS 4123XXXXXX5678 REFRENS INVOICING', 'ACH D- REFRENS INVOICING', 'ME DC SI REFRENS INVOICING', 'SI-REFRENS INVOICING', 'ECOM REFRENS INVOICING'];
+  assert.deepEqual([...new Set(names.map((n) => normalizeVendor(n).vendor))], ['refrens invoicing']);
 });

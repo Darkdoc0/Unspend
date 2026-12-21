@@ -1,26 +1,70 @@
 // Recurring SaaS charge detection from bank/card statement rows.
 // Input rows: { date: 'YYYY-MM-DD', description: string, amount: number (debit > 0) }
 
+// Order matters: the first match wins, so specific names ("azure") come before broad ones ("microsoft").
 const KNOWN_VENDORS = [
+  ['azure', 'Azure'], ['office 365', 'Microsoft 365'], ['office365', 'Microsoft 365'],
+  ['google cloud', 'Google Cloud'], ['gcp', 'Google Cloud'],
+  ['trello', 'Atlassian'], ['bitbucket', 'Atlassian'], ['confluence', 'Atlassian'],
+  ['freshdesk', 'Freshworks'], ['freshservice', 'Freshworks'], ['freshsales', 'Freshworks'], ['freshchat', 'Freshworks'],
   ['notion', 'Notion'], ['slack', 'Slack'], ['figma', 'Figma'], ['zoom', 'Zoom'],
   ['google workspace', 'Google Workspace'], ['gsuite', 'Google Workspace'],
   ['microsoft', 'Microsoft 365'], ['msft', 'Microsoft 365'], ['atlassian', 'Atlassian'],
   ['jira', 'Atlassian'], ['github', 'GitHub'], ['aws', 'AWS'], ['amazon web services', 'AWS'],
   ['openai', 'OpenAI'], ['chatgpt', 'OpenAI'], ['anthropic', 'Anthropic'], ['claude.ai', 'Anthropic'],
   ['canva', 'Canva'], ['adobe', 'Adobe'], ['hubspot', 'HubSpot'], ['zoho', 'Zoho'],
-  ['freshworks', 'Freshworks'], ['dropbox', 'Dropbox'], ['miro', 'Miro'], ['linear', 'Linear'],
+  ['freshworks', 'Freshworks'], ['dropbox', 'Dropbox'],
+  // Brands that are ordinary words ("Linear Motors", "Miro Traders") match only on their billing names.
+  ['miro.com', 'Miro'], ['realtimeboard', 'Miro'], ['linear.app', 'Linear'], ['linear orbit', 'Linear'],
   ['vercel', 'Vercel'], ['digitalocean', 'DigitalOcean'], ['mailchimp', 'Mailchimp'],
-  ['calendly', 'Calendly'], ['loom', 'Loom'], ['grammarly', 'Grammarly'], ['webflow', 'Webflow'],
+  ['calendly', 'Calendly'], ['loom.com', 'Loom'], ['loom inc', 'Loom'], ['loom, inc', 'Loom'], ['grammarly', 'Grammarly'], ['webflow', 'Webflow'],
   ['intercom', 'Intercom'], ['airtable', 'Airtable'], ['clickup', 'ClickUp'], ['asana', 'Asana'],
+  // Built for Indian companies
+  ['keka', 'Keka'], ['darwinbox', 'Darwinbox'], ['greythr', 'greytHR'], ['leadsquared', 'LeadSquared'],
+  ['chargebee', 'Chargebee'], ['browserstack', 'BrowserStack'], ['moengage', 'MoEngage'], ['clevertap', 'CleverTap'],
+  ['webengage', 'WebEngage'], ['exotel', 'Exotel'], ['knowlarity', 'Knowlarity'], ['interakt', 'Interakt'],
+  ['wati.io', 'WATI'], ['myoperator', 'MyOperator'], ['vyapar', 'Vyapar'], ['cleartax', 'ClearTax'], ['clear tax', 'ClearTax'],
+  ['tallyprime', 'Tally'], ['tally solutions', 'Tally'], ['marg erp', 'Marg ERP'], ['busy infotech', 'Busy'], ['msg91', 'MSG91'],
+  // Ordinary words ("postman", "sentry", "framer", "make") match only on their billing names
+  ['getpostman', 'Postman'], ['postman inc', 'Postman'], ['postman.com', 'Postman'],
+  ['sentry.io', 'Sentry'], ['functional software', 'Sentry'], ['framer.com', 'Framer'], ['framer b.v', 'Framer'],
+  ['make.com', 'Make'], ['render.com', 'Render'], ['coda.io', 'Coda'], ['otter.ai', 'Otter'], ['fireflies.ai', 'Fireflies'],
+  ['riverside.fm', 'Riverside'], ['monday.com', 'monday.com'], ['wix.com', 'Wix'], ['cursor.com', 'Cursor'], ['anysphere', 'Cursor'],
+  ['goto.com', 'GoTo'], ['gotomeeting', 'GoTo'],
+  // Everyone else
+  ['cloudflare', 'Cloudflare'], ['netlify', 'Netlify'], ['heroku', 'Heroku'], ['supabase', 'Supabase'], ['mongodb', 'MongoDB'],
+  ['datadog', 'Datadog'], ['new relic', 'New Relic'], ['newrelic', 'New Relic'], ['twilio', 'Twilio'], ['sendgrid', 'SendGrid'],
+  ['zendesk', 'Zendesk'], ['pipedrive', 'Pipedrive'], ['salesforce', 'Salesforce'], ['gitlab', 'GitLab'], ['jetbrains', 'JetBrains'],
+  ['docusign', 'DocuSign'], ['typeform', 'Typeform'], ['surveymonkey', 'SurveyMonkey'], ['semrush', 'Semrush'], ['ahrefs', 'Ahrefs'],
+  ['shopify', 'Shopify'], ['squarespace', 'Squarespace'], ['godaddy', 'GoDaddy'], ['hostinger', 'Hostinger'],
+  ['namecheap', 'Namecheap'], ['bigrock', 'BigRock'], ['perplexity', 'Perplexity'], ['midjourney', 'Midjourney'],
+  ['elevenlabs', 'ElevenLabs'], ['descript', 'Descript'], ['evernote', 'Evernote'], ['1password', '1Password'],
+  ['lastpass', 'LastPass'], ['bitwarden', 'Bitwarden'], ['teamviewer', 'TeamViewer'], ['anydesk', 'AnyDesk'], ['zapier', 'Zapier'],
+  ['smartsheet', 'Smartsheet'], ['basecamp', 'Basecamp'], ['hotjar', 'Hotjar'], ['mixpanel', 'Mixpanel'], ['amplitude', 'Amplitude'],
+  ['posthog', 'PostHog'], ['invision', 'InVision'], ['envato', 'Envato'], ['shutterstock', 'Shutterstock'], ['freepik', 'Freepik'],
+  ['vimeo', 'Vimeo'], ['wistia', 'Wistia'], ['streamyard', 'StreamYard'], ['webex', 'Webex'], ['ringcentral', 'RingCentral'],
+  ['quickbooks', 'QuickBooks'], ['intuit', 'QuickBooks'], ['xero', 'Xero'], ['linkedin', 'LinkedIn'],
 ];
 
 // Tools that overlap in purpose; paying for more than one in a group is flagged.
 const OVERLAP_GROUPS = [
-  ['Zoom', 'Google Workspace', 'Microsoft 365'],
+  ['Zoom', 'Webex', 'GoTo', 'Google Workspace', 'Microsoft 365'],
   ['Notion', 'ClickUp', 'Asana', 'Linear', 'Atlassian', 'Airtable'],
   ['OpenAI', 'Anthropic'],
   ['Slack', 'Microsoft 365'],
   ['Dropbox', 'Google Workspace', 'Microsoft 365'],
+  ['Keka', 'Darwinbox', 'greytHR'],
+  ['HubSpot', 'Salesforce', 'Pipedrive', 'LeadSquared'],
+  ['Zendesk', 'Intercom'],
+  ['1Password', 'LastPass', 'Bitwarden'],
+  ['TeamViewer', 'AnyDesk'],
+  ['Tally', 'QuickBooks', 'Xero', 'Vyapar', 'Busy', 'Marg ERP'],
+  ['GitHub', 'GitLab'],
+  ['Vercel', 'Netlify', 'Render', 'Heroku'],
+  ['Mixpanel', 'Amplitude', 'PostHog'],
+  ['Otter', 'Fireflies'],
+  ['Typeform', 'SurveyMonkey'],
+  ['Wix', 'Squarespace', 'Webflow'],
 ];
 
 // Vendors that usually bill Indian customers in USD, so the card adds a forex markup.
@@ -28,29 +72,39 @@ const OVERLAP_GROUPS = [
 const USD_BILLED = new Set([
   'Notion', 'Slack', 'Figma', 'Zoom', 'Atlassian', 'GitHub', 'OpenAI', 'Anthropic', 'HubSpot',
   'Dropbox', 'Miro', 'Linear', 'Vercel', 'DigitalOcean', 'Mailchimp', 'Calendly', 'Loom',
-  'Grammarly', 'Webflow', 'Intercom', 'Airtable', 'ClickUp', 'Asana',
+  'Grammarly', 'Webflow', 'Intercom', 'Airtable', 'ClickUp', 'Asana', 'BrowserStack', 'Postman', 'Sentry', 'Framer',
+  'Make', 'Render', 'Coda', 'Otter', 'Fireflies', 'Riverside', 'monday.com', 'Wix', 'Cursor', 'GoTo', 'Cloudflare', 'Netlify',
+  'Heroku', 'Supabase', 'MongoDB', 'Datadog', 'New Relic', 'Twilio', 'SendGrid', 'Zendesk', 'Pipedrive', 'GitLab',
+  'JetBrains', 'DocuSign', 'Typeform', 'SurveyMonkey', 'Semrush', 'Ahrefs', 'Squarespace', 'Namecheap', 'Perplexity',
+  'Midjourney', 'ElevenLabs', 'Descript', 'Evernote', '1Password', 'LastPass', 'Bitwarden', 'Zapier', 'Smartsheet',
+  'Basecamp', 'Hotjar', 'Mixpanel', 'Amplitude', 'PostHog', 'InVision', 'Envato', 'Shutterstock', 'Vimeo', 'Wistia',
+  'StreamYard', 'RingCentral', 'Xero',
 ]);
 // Typical Indian card: 3.5% forex markup, plus 18% GST charged on that markup.
 export const FOREX_FACTOR = 1 + 0.035 * 1.18;
 
 const DAY = 86400000;
-// An unrecognised payee only counts as software if its narration says so; otherwise a repeating
-// payment is rent, salary or a supplier, and must not inflate the software total.
 const SOFTWARE_HINT = /\b(subscr\w*|saas|software|cloud|licen[cs]e|hosting|domain|api|app ?store|google play|itunes|apple\.com)\b/i;
+
+// A separate word only: "asana" must not match a payee named "Hasanali". Built once, not per row.
+const escape = (needle) => needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const VENDOR_PATTERNS = KNOWN_VENDORS.map(([needle, name]) => [new RegExp(`(^|[^a-z])${escape(needle)}($|[^a-z])`), name]);
+// One pass over all names first: most rows (UPI, card spends) match none, and skip the per-name loop.
+const ANY_VENDOR = new RegExp(`(^|[^a-z])(${KNOWN_VENDORS.map(([n]) => escape(n)).join('|')})($|[^a-z])`);
 
 export function normalizeVendor(description) {
   const d = description.toLowerCase();
-  for (const [needle, name] of KNOWN_VENDORS) {
-    // A separate word only: "asana" must not match a payee named "Hasanali".
-    const esc = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (new RegExp(`(^|[^a-z])${esc}($|[^a-z])`).test(d)) return { vendor: name, known: true };
+  if (ANY_VENDOR.test(d)) for (const [pattern, name] of VENDOR_PATTERNS) {
+    if (pattern.test(d)) return { vendor: name, known: true };
   }
-  // Fallback: strip payment-rail noise and digits, keep first two words.
+  // Fallback: strip masked card numbers, payment-rail words and digits, keep the first two real words,
+  // so "POS 4123XXXXXX5678 REFRENS" and "ACH D- REFRENS" both group as "refrens".
   const cleaned = d
-    .replace(/\b(upi|pos|ach|nach|imps|neft|ecom|intl|txn|ref|www|com|in|pvt|ltd|inc|si|autopay)\b/g, ' ')
+    .replace(/\b\w*x{4,}\w*\b/g, ' ')
+    .replace(/\b(upi|pos|ach|nach|imps|neft|ecom|intl|txn|ref|www|com|in|pvt|ltd|inc|si|autopay|me|dc|cc|dr|cr)\b/g, ' ')
     .replace(/[^a-z ]/g, ' ')
-    .trim()
     .split(/\s+/)
+    .filter((w) => w.length > 1)
     .slice(0, 2)
     .join(' ');
   return { vendor: cleaned || 'unknown', known: false };
@@ -72,7 +126,13 @@ function cadenceFor(gapDays) {
 const MONTHLY_FACTOR = { monthly: 1, quarterly: 1 / 3, annual: 1 / 12 };
 const NEXT_GAP_DAYS = { monthly: 30, quarterly: 91, annual: 365 };
 
-export function detectSubscriptions(rows, { asOf = new Date() } = {}) {
+// Corrections are the user's own verdicts, { [vendor]: true | false }, applied over the rules.
+export function detectSubscriptions(rows, { asOf = new Date(), corrections = {} } = {}) {
+  return summarize(findRecurring(rows, { asOf }), { asOf, corrections });
+}
+
+// Stage 1: every payee that repeats, with the rules' guess at whether it is software.
+export function findRecurring(rows, { asOf = new Date() } = {}) {
   const groups = new Map();
   for (const r of rows) {
     if (!(r.amount > 0) || !r.date) continue;
@@ -81,10 +141,18 @@ export function detectSubscriptions(rows, { asOf = new Date() } = {}) {
     groups.get(vendor).txns.push({ ...r, t: new Date(r.date).getTime() });
   }
 
-  const subs = [];
-  let otherRecurring = 0;
   // "Stopped" is judged against the statement's own last day, so an older statement isn't all "stopped".
-  const statementEnd = Math.max(...[...groups.values()].flatMap((g) => g.txns.map((x) => x.t)));
+  // A loop, not Math.max(...dates): spreading lakhs of rows overflows the call stack.
+  let statementStart = Infinity;
+  let statementEnd = -Infinity;
+  for (const { txns } of groups.values()) {
+    for (const x of txns) {
+      if (x.t < statementStart) statementStart = x.t;
+      if (x.t > statementEnd) statementEnd = x.t;
+    }
+  }
+
+  const candidates = [];
   for (const [vendor, { known, txns }] of groups) {
     txns.sort((a, b) => a.t - b.t);
     let cadence = null;
@@ -94,56 +162,72 @@ export function detectSubscriptions(rows, { asOf = new Date() } = {}) {
     }
     // A single charge from a known SaaS vendor is still worth surfacing (likely annual).
     if (!cadence && !(known && txns.length === 1)) continue;
-    if (!known && !txns.some((x) => SOFTWARE_HINT.test(x.description))) {
-      otherRecurring += 1;
-      continue;
-    }
 
     const last = txns[txns.length - 1];
     const amounts = txns.map((x) => x.amount);
-    const typical = median(amounts);
     const effectiveCadence = cadence ?? 'annual';
     const gapMs = NEXT_GAP_DAYS[effectiveCadence] * DAY;
     let next = last.t + gapMs;
     while (next < asOf.getTime()) next += gapMs; // a renewal date in the past is useless to show
-    const nextRenewal = new Date(next);
     const daysSinceLast = Math.round((statementEnd - last.t) / DAY);
     const monthlyCost = Math.round(last.amount * MONTHLY_FACTOR[effectiveCadence]); // current price, not historical
     const international = USD_BILLED.has(vendor) || txns.some((x) => /\b(usd|intl|foreign|fx)\b/i.test(x.description));
 
-    subs.push({
+    candidates.push({
       vendor,
       known,
+      // An unrecognised payee only counts as software if its narration says so; otherwise a repeating
+      // payment is rent, salary or a supplier, and must not inflate the software total.
+      software: known || txns.some((x) => SOFTWARE_HINT.test(x.description)),
       cadence: cadence ?? 'unconfirmed',
       charges: txns.length,
       lastAmount: last.amount,
-      typicalAmount: typical,
+      typicalAmount: median(amounts),
       monthlyCost,
       international,
       trueMonthlyCost: Math.round(international ? monthlyCost * FOREX_FACTOR : monthlyCost),
       lastCharged: last.date,
-      nextRenewal: nextRenewal.toISOString().slice(0, 10),
+      nextRenewal: new Date(next).toISOString().slice(0, 10),
       priceIncrease: amounts.length >= 2 && last.amount > median(amounts.slice(0, -1)) * 1.05,
       possiblyCancelled: cadence !== null && daysSinceLast > NEXT_GAP_DAYS[cadence] * 1.5, // missed a cycle and a half
     });
   }
+  const iso = (t) => (Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null);
+  return { candidates, period: { from: iso(statementStart), to: iso(statementEnd) } };
+}
 
-  subs.sort((a, b) => b.monthlyCost - a.monthlyCost);
+// Stage 2: split candidates into software and the rest, then total it up. Needs no statement rows,
+// so a saved report can be re-sorted when the user corrects it. `hiddenOthers` counts left-out
+// payees that were not saved (their names may be people's, so they stay out of storage).
+export function summarize({ candidates, period, hiddenOthers = 0 }, { asOf = new Date(), corrections = {} } = {}) {
+  const isSoftware = (c) => corrections[c.vendor] ?? c.software;
+  const byCost = (a, b) => b.monthlyCost - a.monthlyCost;
+  const tag = (c) => ({ ...c, corrected: c.vendor in corrections });
+  const subs = candidates.filter(isSoftware).map(tag).sort(byCost);
+  const others = candidates.filter((c) => !isSoftware(c)).map(tag).sort(byCost);
+
   const active = subs.filter((s) => !s.possiblyCancelled);
   const vendors = new Set(active.map((s) => s.vendor));
-  const overlaps = OVERLAP_GROUPS
-    .map((g) => g.filter((v) => vendors.has(v)))
-    .filter((g) => g.length > 1);
+  // Two groups can shrink to the same pair (Zoom gone: Google Workspace + Microsoft 365 twice); report it once.
+  const overlaps = [
+    ...new Map(
+      OVERLAP_GROUPS.map((g) => g.filter((v) => vendors.has(v)))
+        .filter((g) => g.length > 1)
+        .map((g) => [g.join('+'), g]),
+    ).values(),
+  ];
 
   const cost = Object.fromEntries(active.map((s) => [s.vendor, s.trueMonthlyCost]));
   const sum = (list, key) => list.reduce((acc, s) => acc + s[key], 0);
   const soon = asOf.getTime() + 30 * DAY;
 
-  const iso = (t) => (Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null);
   return {
+    candidates,
+    period,
+    hiddenOthers,
     subscriptions: subs,
-    otherRecurring,
-    period: { from: iso(Math.min(...[...groups.values()].flatMap((g) => g.txns.map((x) => x.t)))), to: iso(statementEnd) },
+    others,
+    otherRecurring: others.length + hiddenOthers,
     totalMonthly: sum(active, 'monthlyCost'),
     totalTrueMonthly: sum(active, 'trueMonthlyCost'),
     overlaps,

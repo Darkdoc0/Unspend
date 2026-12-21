@@ -64,6 +64,23 @@ node --env-file=.env.local scripts/gen-desk.mjs
 - Lighthouse (mobile, production build): Accessibility 100, Best Practices 100, SEO 100.
 - Checked at 1440×900, 390×844 and with reduced motion.
 
+## Test data
+
+`npm run gen:data` writes made-up company statements into `test-data/` (git-ignored), each with an answer key listing the subscriptions planted in it:
+
+| File | Rows | Period |
+|---|---|---|
+| `statement-small.csv` | about 5,000 | 1 year |
+| `statement-large.csv` and `statement-large-signed.csv` | about 84,000 | 3 years |
+| `statement-huge.csv` (29 MB) | about 3.4 lakh | 5 years |
+| `statement-legacy.csv` | about 57,000 | 3 years, narrations cut to 25 characters |
+
+Each has 23 software plans: price rises, a cancelled plan, annual and quarterly billing, dollar-billed tools whose rupee amount drifts, the same tool under two names, card and standing-instruction prefixes, and one tool (Refrens) that nothing marks as software, so it is found only after a correction. Salaries, rent, tax, a loan, ads, everyday UPI and card spend, and lookalikes such as Linear Motors and Sentry Security must not count. `npm run score -- test-data/statement-large.csv` grades Unspend against the key. The same seed always gives the same file; `--years`, `--per-day` and `--seed` make other sizes.
+
+## Corrections
+
+Every row in the report has "Not software", and payments left out have "Count as software". Unspend keeps these choices in this browser (`unspend.corrections.v1`) and applies them to the open report and to every statement read later. The saved report holds only software and the payees you ruled on; other repeating payees are often people (salaries), so only their count is saved.
+
 ## Known limits
 
 - PDF reading is a heuristic: it groups text into lines and uses the running balance to tell debits from credits. Unusual bank layouts may need the CSV export.

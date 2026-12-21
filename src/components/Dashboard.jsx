@@ -28,7 +28,26 @@ function downloadCalendar(subs) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function Dashboard({ result, onNew, onHome, onForget }) {
+// The user's verdict on one payee: a button to give it, or their verdict with a way to take it back.
+function Verdict({ s, isSoftware, onCorrect }) {
+  if (s.corrected) {
+    return (
+      <>
+        <span className="tag">your call</span>
+        <button className="btn-link correct-btn" onClick={() => onCorrect(s.vendor, null)} aria-label={`Undo your correction for ${s.vendor}`}>
+          Undo
+        </button>
+      </>
+    );
+  }
+  return (
+    <button className="btn-link correct-btn" onClick={() => onCorrect(s.vendor, !isSoftware)} aria-label={`${s.vendor}: ${isSoftware ? 'not software' : 'count as software'}`}>
+      {isSoftware ? 'Not software' : 'Count as software'}
+    </button>
+  );
+}
+
+export default function Dashboard({ result, corrections, onCorrect, onForgetCorrections, onNew, onHome, onForget }) {
   useEffect(() => {
     scrollTo({ top: 0, behavior: 'instant' });
   }, []);
@@ -91,7 +110,9 @@ export default function Dashboard({ result, onNew, onHome, onForget }) {
       <main className="report-body">
         <section className="lead" aria-labelledby="lead-title">
           <h1 id="lead-title">
-            {active.length ? (
+            {!subs.length ? (
+              'No software found in this statement.'
+            ) : active.length ? (
               <>
                 <span className="lead-figure">
                   <Money value={result.totalMonthly} />
@@ -103,7 +124,9 @@ export default function Dashboard({ result, onNew, onHome, onForget }) {
             )}
           </h1>
           <p className="deck">
-            {active.length
+            {!subs.length
+              ? 'If one of the repeating payments below is software, count it and Unspend will add it.'
+              : active.length
               ? `That is ${inr(result.totalMonthly * 12)} a year across ${active.length} active ${active.length === 1 ? 'tool' : 'tools'}.`
               : `The ${subs.length === 1 ? 'plan' : 'plans'} below stopped charging before the statement ended.`}
             {result.overlapSavings > 0 && <> Dropping overlapping tools would save about {inr(result.overlapSavings)} a month.</>}
@@ -210,6 +233,9 @@ export default function Dashboard({ result, onNew, onHome, onForget }) {
                     With forex
                   </th>
                   <th scope="col">Next renewal</th>
+                  <th scope="col">
+                    <span className="sr-only">Correct this</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -236,6 +262,9 @@ export default function Dashboard({ result, onNew, onHome, onForget }) {
                           </>
                         )}
                       </td>
+                      <td className="row-action">
+                        <Verdict s={s} isSoftware onCorrect={onCorrect} />
+                      </td>
                     </tr>
                   );
                 })}
@@ -244,6 +273,41 @@ export default function Dashboard({ result, onNew, onHome, onForget }) {
           </div>
         </section>
 
+        {result.others.length > 0 && (
+          <section aria-labelledby="others-title" className="others">
+            <h2 id="others-title">Left out as not software</h2>
+            <p className="others-lede">
+              These repeat too, but nothing in their description says software. If one is, count it: Unspend will remember,
+              for this statement and the next.
+            </p>
+            <details open={!subs.length || undefined}>
+              <summary>
+                Show the {result.others.length} {result.others.length === 1 ? 'payment' : 'payments'}
+              </summary>
+              <ul className="others-list">
+                {result.others.map((o) => (
+                  <li key={o.vendor}>
+                    <span className="others-name">{o.vendor}</span>
+                    <span className="cap">{o.cadence === 'unconfirmed' ? 'once' : o.cadence}</span>
+                    <span className="num">{inr(o.monthlyCost)} a month</span>
+                    <span className="row-action">
+                      <Verdict s={o} isSoftware={false} onCorrect={onCorrect} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </section>
+        )}
+
+        {corrections > 0 && (
+          <p className="report-foot">
+            Unspend remembers {corrections} {corrections === 1 ? 'correction' : 'corrections'} of yours in this browser.{' '}
+            <button className="btn-link" onClick={onForgetCorrections}>
+              Forget them
+            </button>
+          </p>
+        )}
         <p className="report-foot">
           {result.sample ? 'This is the sample statement; it is not saved. ' : 'Saved in this browser only. '}
           {!result.sample && (
