@@ -1,121 +1,105 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { motionTokens, springs, list, item } from '../lib/motion.js';
-import { LockIcon, UploadIcon } from './Icons.jsx';
+import { motionTokens, springs } from '../lib/motion.js';
+import { LockIcon } from './Icons.jsx';
 
-const enter = {
-  initial: { opacity: 0, y: motionTokens.distance.md },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -motionTokens.distance.md, transition: { duration: motionTokens.duration.fast } },
-};
 const press = { scale: motionTokens.scale.press };
 
+// The close of the landing page: the scene returns to the desk, with an empty sheet waiting for theirs.
 export default function Upload({ busy, error, locked, onFile, onSample, onCancel }) {
   const [over, setOver] = useState(false);
   const [password, setPassword] = useState('');
   const pick = (files) => !busy && files?.[0] && onFile(files[0]);
 
   return (
-    <motion.section className="upload" {...enter}>
-      <h1>Find every rupee your startup leaks to software.</h1>
-      <p className="lede">
-        Drop a bank or card statement. SubSense reads it right here in your browser and shows what you pay, which tools
-        overlap and what renews next. Nothing is uploaded.
-      </p>
+    <section id="read" className="close" aria-labelledby="close-title">
+      <div className="close-copy">
+        <h2 id="close-title">Read your statement.</h2>
+        <p>A CSV, Excel or PDF export from your bank or card. It is read on this device and never uploaded.</p>
+        {!locked && (
+          <button className="link-light" onClick={onSample} disabled={busy}>
+            Or open the sample report
+          </button>
+        )}
+      </div>
 
-      {locked ? (
-        <form
-          className="drop locked"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onFile(locked, password);
-          }}
-        >
-          <LockIcon />
-          <strong>{locked.name} is password-protected</strong>
-          <span>Banks usually tell you the password format in the email the statement came with. It stays in this tab.</span>
-          <label htmlFor="pdf-password" className="sr-only">
-            PDF password
-          </label>
-          <input
-            id="pdf-password"
-            type="password"
-            autoComplete="off"
-            autoFocus
-            placeholder="PDF password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <div className="row">
-            <motion.button whileTap={press} className="btn" disabled={busy || !password}>
-              {busy ? 'Unlocking…' : 'Unlock and analyse'}
-            </motion.button>
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => {
-                setPassword('');
-                onCancel();
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      ) : (
-        <motion.label
-          className={over ? 'drop over' : 'drop'}
-          animate={{ scale: over ? motionTokens.scale.pop : 1 }}
-          transition={springs.snappy}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            pick(e.dataTransfer.files);
-          }}
-        >
-          <input
-            type="file"
-            className="sr-only"
-            accept=".csv,.pdf,text/csv,application/pdf"
-            disabled={busy}
-            onChange={(e) => {
-              pick(e.target.files);
-              e.target.value = '';
+      <div className="close-sheet">
+        {locked ? (
+          <form
+            className="drop is-locked"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onFile(locked, password);
+              setPassword('');
             }}
-          />
-          <UploadIcon />
-          <strong>{busy ? 'Reading your statement…' : 'Drop your statement here'}</strong>
-          <span>or click to choose a CSV or PDF</span>
-        </motion.label>
-      )}
-
-      <p className="error" role="alert">
-        {error}
-      </p>
-
-      {!locked && (
-        <motion.button whileTap={press} className="btn ghost sample" onClick={onSample} disabled={busy}>
-          Try a sample statement
-        </motion.button>
-      )}
-
-      <motion.ul className="trust" variants={list} initial="hidden" animate="show">
-        {[
-          ['Nothing leaves this tab', 'Your statement is read in the browser. There is no upload and no server copy.'],
-          ['Locked PDFs work', 'Enter the statement password once. It is used to open the file, then forgotten.'],
-          ['No card numbers kept', 'Only tool names, amounts and dates are saved, in this browser, until you clear them.'],
-        ].map(([title, text]) => (
-          <motion.li key={title} variants={item}>
-            <strong>{title}</strong>
-            <span>{text}</span>
-          </motion.li>
-        ))}
-      </motion.ul>
-    </motion.section>
+          >
+            <LockIcon />
+            <strong>{locked.name} is password-protected</strong>
+            <span>Your bank&apos;s statement email usually gives the password format. It stays in this tab.</span>
+            <label htmlFor="pdf-password" className="sr-only">
+              PDF password
+            </label>
+            <input
+              id="pdf-password"
+              type="password"
+              autoComplete="off"
+              autoFocus
+              placeholder="PDF password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <div className="row">
+              <motion.button whileTap={press} className="btn" disabled={busy || !password}>
+                {busy ? 'Unlocking…' : 'Unlock and read'}
+              </motion.button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setPassword('');
+                  onCancel();
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <motion.label
+            className={over ? 'drop is-over' : 'drop'}
+            animate={{ rotate: over ? 0 : -1.5, scale: over ? motionTokens.scale.pop : 1 }}
+            transition={springs.snappy}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(false);
+              pick(e.dataTransfer.files);
+            }}
+          >
+            <input
+              type="file"
+              className="sr-only"
+              accept=".csv,.xlsx,.xls,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              disabled={busy}
+              onChange={(e) => {
+                pick(e.target.files);
+                e.target.value = '';
+              }}
+            />
+            <span className="drop-rule" aria-hidden="true" />
+            <strong>{busy ? 'Reading your statement…' : 'Your statement goes here'}</strong>
+            <span>Drop a CSV, Excel or PDF file, or click to choose one</span>
+            <span className="drop-rule" aria-hidden="true" />
+          </motion.label>
+        )}
+        <p className="error" role="alert">
+          {error}
+        </p>
+      </div>
+    </section>
   );
 }

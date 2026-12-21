@@ -34,11 +34,16 @@ const USD_BILLED = new Set([
 export const FOREX_FACTOR = 1 + 0.035 * 1.18;
 
 const DAY = 86400000;
+// An unrecognised payee only counts as software if its narration says so; otherwise a repeating
+// payment is rent, salary or a supplier, and must not inflate the software total.
+const SOFTWARE_HINT = /\b(subscr\w*|saas|software|cloud|licen[cs]e|hosting|domain|api|app ?store|google play|itunes|apple\.com)\b/i;
 
 export function normalizeVendor(description) {
   const d = description.toLowerCase();
   for (const [needle, name] of KNOWN_VENDORS) {
-    if (d.includes(needle.replace('*', ''))) return { vendor: name, known: true };
+    // A separate word only: "asana" must not match a payee named "Hasanali".
+    const esc = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(^|[^a-z])${esc}($|[^a-z])`).test(d)) return { vendor: name, known: true };
   }
   // Fallback: strip payment-rail noise and digits, keep first two words.
   const cleaned = d
@@ -77,6 +82,9 @@ export function detectSubscriptions(rows, { asOf = new Date() } = {}) {
   }
 
   const subs = [];
+  let otherRecurring = 0;
+  // "Stopped" is judged against the statement's own last day, so an older statement isn't all "stopped".
+  const statementEnd = Math.max(...[...groups.values()].flatMap((g) => g.txns.map((x) => x.t)));
   for (const [vendor, { known, txns }] of groups) {
     txns.sort((a, b) => a.t - b.t);
     let cadence = null;
@@ -86,6 +94,10 @@ export function detectSubscriptions(rows, { asOf = new Date() } = {}) {
     }
     // A single charge from a known SaaS vendor is still worth surfacing (likely annual).
     if (!cadence && !(known && txns.length === 1)) continue;
+    if (!known && !txns.some((x) => SOFTWARE_HINT.test(x.description))) {
+      otherRecurring += 1;
+      continue;
+    }
 
     const last = txns[txns.length - 1];
     const amounts = txns.map((x) => x.amount);
@@ -95,7 +107,7 @@ export function detectSubscriptions(rows, { asOf = new Date() } = {}) {
     let next = last.t + gapMs;
     while (next < asOf.getTime()) next += gapMs; // a renewal date in the past is useless to show
     const nextRenewal = new Date(next);
-    const daysSinceLast = Math.round((asOf.getTime() - last.t) / DAY);
+    const daysSinceLast = Math.round((statementEnd - last.t) / DAY);
     const monthlyCost = Math.round(last.amount * MONTHLY_FACTOR[effectiveCadence]); // current price, not historical
     const international = USD_BILLED.has(vendor) || txns.some((x) => /\b(usd|intl|foreign|fx)\b/i.test(x.description));
 
@@ -112,7 +124,7 @@ export function detectSubscriptions(rows, { asOf = new Date() } = {}) {
       lastCharged: last.date,
       nextRenewal: nextRenewal.toISOString().slice(0, 10),
       priceIncrease: amounts.length >= 2 && last.amount > median(amounts.slice(0, -1)) * 1.05,
-      possiblyCancelled: cadence === 'monthly' && daysSinceLast > 45,
+      possiblyCancelled: cadence !== null && daysSinceLast > NEXT_GAP_DAYS[cadence] * 1.5, // missed a cycle and a half
     });
   }
 
@@ -127,8 +139,11 @@ export function detectSubscriptions(rows, { asOf = new Date() } = {}) {
   const sum = (list, key) => list.reduce((acc, s) => acc + s[key], 0);
   const soon = asOf.getTime() + 30 * DAY;
 
+  const iso = (t) => (Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null);
   return {
     subscriptions: subs,
+    otherRecurring,
+    period: { from: iso(Math.min(...[...groups.values()].flatMap((g) => g.txns.map((x) => x.t)))), to: iso(statementEnd) },
     totalMonthly: sum(active, 'monthlyCost'),
     totalTrueMonthly: sum(active, 'trueMonthlyCost'),
     overlaps,
@@ -143,11 +158,8 @@ export function detectSubscriptions(rows, { asOf = new Date() } = {}) {
   };
 }
 
-// Minimal CSV parser: expects a header row containing date, description/narration, and
-// either amount or debit (+ optional credit) columns. Handles quoted fields.
+// Minimal CSV parser (handles quoted fields); the table logic is shared with Excel files.
 export function parseStatementCsv(text) {
-  const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim());
-  if (!lines.length) return [];
   const split = (line) => {
     const out = []; let cur = ''; let q = false;
     for (const ch of line) {
@@ -158,26 +170,46 @@ export function parseStatementCsv(text) {
     out.push(cur.trim());
     return out;
   };
-  const header = split(lines[0]).map((h) => h.toLowerCase());
-  const col = (...names) => header.findIndex((h) => names.some((n) => h.includes(n)));
-  const iDate = col('date');
-  const iDesc = col('description', 'narration', 'particulars', 'details');
-  const iAmt = col('amount');
-  const iDebit = col('debit', 'withdrawal');
-  if (iDate < 0 || iDesc < 0 || (iAmt < 0 && iDebit < 0)) {
-    throw new Error('CSV needs date, description/narration and amount/debit columns');
+  return parseStatementTable(text.replace(/\r/g, '').split('\n').filter((l) => l.trim()).map(split));
+}
+
+// A grid of cells (CSV or a spreadsheet) to statement rows. Banks often put account details above
+// the transactions, so the header is the first row naming a date, a description and an amount or debit.
+export function parseStatementTable(cells) {
+  const lower = (row) => row.map((h) => String(h ?? '').trim().toLowerCase());
+  const find = (header) => {
+    const col = (...names) => header.findIndex((h) => names.some((n) => h.includes(n)));
+    const c = {
+      date: col('date'),
+      desc: col('description', 'narration', 'particulars', 'details', 'remarks'),
+      amt: col('amount'),
+      debit: col('debit', 'withdrawal'),
+    };
+    return c.date >= 0 && c.desc >= 0 && (c.amt >= 0 || c.debit >= 0) ? c : null;
+  };
+  const start = cells.slice(0, 40).findIndex((row) => find(lower(row)));
+  if (start < 0) {
+    const header = lower(cells.find((row) => row.some((v) => String(v ?? '').trim())) ?? []).filter(Boolean);
+    const found = header.slice(0, 4).join(', ') + (header.length > 4 ? ', …' : '');
+    throw new Error(
+      `This doesn't look like a bank or card statement${found ? ` (its columns are ${found})` : ''}. ` +
+        'Export the transactions from your bank: a file with a date, a description or narration, and an amount or debit column.',
+    );
   }
-  const num = (s) => Number(String(s ?? '').replace(/[₹,\s]/g, '')) || 0;
-  const rows = lines.slice(1).map(split);
+  const { date: iDate, desc: iDesc, amt: iAmt, debit: iDebit } = find(lower(cells[start]));
+  const num = (s) => (typeof s === 'number' ? s : Number(String(s ?? '').replace(/[₹,\s]/g, '')) || 0);
+  const rows = cells.slice(start + 1);
   // One signed Amount column holding both signs: the negatives are the debits.
   const signed = iDebit < 0 && rows.some((c) => num(c[iAmt]) < 0) && rows.some((c) => num(c[iAmt]) > 0);
   return rows
     .map((c) => {
       const raw = num(c[iDebit >= 0 ? iDebit : iAmt]);
       const amount = signed ? Math.max(0, -raw) : Math.abs(raw);
-      return { date: toIso(String(c[iDate] ?? '')), description: c[iDesc] ?? '', amount };
+      const d = c[iDate];
+      const date = d instanceof Date ? realDate(d.toISOString().slice(0, 10)) : toIso(String(d ?? ''));
+      return { date, description: String(c[iDesc] ?? '').trim(), amount };
     })
-    .filter((r) => r.date); // totals rows and unreadable dates are skipped
+    .filter((r) => r.date); // totals rows, blank lines and unreadable dates are skipped
 }
 
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };

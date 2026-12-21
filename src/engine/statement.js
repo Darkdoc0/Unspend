@@ -1,5 +1,5 @@
-// Turns an uploaded statement file (CSV or PDF) into rows. Runs entirely in the browser.
-import { parseStatementCsv, toIso } from './detect.js';
+// Turns an uploaded statement file (CSV, Excel or PDF) into rows. Runs entirely in the browser.
+import { parseStatementCsv, parseStatementTable, toIso } from './detect.js';
 
 const DATE = /^(\d{1,2})[\s/-]([A-Za-z]{3}|\d{1,2})[\s/,-]*(\d{2,4})\b/;
 const AMOUNT = /(?<![\d.])((?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2})(?:\s*(cr|dr)\b)?/gi;
@@ -73,8 +73,28 @@ async function readPages(doc, lines) {
   }
 }
 
+// Every sheet is read (banks split long statements across sheets); sheets without a statement header are skipped.
+async function readExcel(file) {
+  const { default: readXlsxFile } = await import('read-excel-file/browser'); // loaded only when a spreadsheet is dropped
+  const sheets = await readXlsxFile(file);
+  const rows = sheets.flatMap(({ data }) => {
+    try {
+      return parseStatementTable(data);
+    } catch {
+      return [];
+    }
+  });
+  if (!rows.length) parseStatementTable(sheets[0]?.data ?? []); // no sheet matched: throw the explanation for the first
+  return rows;
+}
+
 // Throws pdf.js's PasswordException for locked PDFs; the caller asks for the password and retries.
 export async function readStatement(file, password) {
+  if (/\.xls$/i.test(file.name)) {
+    // shortcut: old binary .xls is not parsed; most banks also offer .xlsx or CSV.
+    throw new Error('Old Excel (.xls) files are not supported yet. Open it in Excel or Sheets and save as .xlsx or CSV.');
+  }
+  if (/\.xlsx$/i.test(file.name)) return readExcel(file);
   const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   if (!isPdf) return parseStatementCsv(await file.text());
   const rows = parseStatementLines(await extractPdfLines(new Uint8Array(await file.arrayBuffer()), password));

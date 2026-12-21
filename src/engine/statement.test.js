@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import { parseStatementLines } from './statement.js';
 import { renewalsIcs } from './ics.js';
-import { detectSubscriptions, parseStatementCsv } from './detect.js';
+import { detectSubscriptions, parseStatementCsv, parseStatementTable } from './detect.js';
 
 test('reads a savings-account PDF layout, using the balance to tell debits from credits', () => {
   const rows = parseStatementLines([
@@ -58,4 +58,24 @@ test('calendar export has one repeating event per renewal with a 3-day alarm', (
   expect(ics).toContain('DTSTART;VALUE=DATE:20270102');
   expect(ics).toContain('RRULE:FREQ=YEARLY');
   expect(ics).toContain('TRIGGER:-P3D');
+});
+
+test('a CSV that is not a statement gets a plain explanation naming its columns', () => {
+  expect(() => parseStatementCsv('brand_slug,brand_name,sector,risk_score\nmcd,McDonalds,Food,3\n')).toThrow(
+    /doesn't look like a bank or card statement \(its columns are brand_slug, brand_name, sector, risk_score\)/,
+  );
+});
+
+test('spreadsheet rows: header found below a bank preamble, Excel dates and numbers read', () => {
+  const rows = parseStatementTable([
+    ['Account No', 'XXXX1234'],
+    [],
+    ['Account No', 'DATE', 'TRANSACTION DETAILS', 'VALUE DATE', 'WITHDRAWAL AMT', 'DEPOSIT AMT', 'BALANCE AMT'],
+    ['XXXX1234', new Date(Date.UTC(2026, 10, 3)), 'SLACK TECHNOLOGIES', null, 4200, null, 50000],
+    ['XXXX1234', new Date(Date.UTC(2026, 10, 4)), 'CLIENT NEFT', null, null, 90000, 140000],
+  ]);
+  expect(rows).toEqual([
+    { date: '2026-11-03', description: 'SLACK TECHNOLOGIES', amount: 4200 },
+    { date: '2026-11-04', description: 'CLIENT NEFT', amount: 0 },
+  ]);
 });

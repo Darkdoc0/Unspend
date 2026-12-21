@@ -14,7 +14,7 @@ function Money({ value }) {
   const text = useTransform(mv, inr);
   useEffect(() => {
     if (reduce) return mv.set(value);
-    const run = animate(mv, value, { duration: motionTokens.duration.slow, ease: motionTokens.easing.smooth });
+    const run = animate(mv, value, { duration: motionTokens.duration.slow * 2, ease: motionTokens.easing.smooth });
     return () => run.stop();
   }, [value, reduce, mv]);
   return <motion.span>{text}</motion.span>;
@@ -27,169 +27,231 @@ function downloadCalendar(subs) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function Dashboard({ result, onNew, onForget }) {
+export default function Dashboard({ result, onNew, onHome, onForget }) {
+  useEffect(() => {
+    scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
   const subs = result.subscriptions;
   const active = subs.filter((s) => !s.possiblyCancelled);
-  const hikes = subs.filter((s) => s.priceIncrease && !s.possiblyCancelled);
-  const stopped = subs.filter((s) => s.possiblyCancelled);
   const byVendor = Object.fromEntries(subs.map((s) => [s.vendor, s]));
   const forexExtra = result.totalTrueMonthly - result.totalMonthly;
   const next = result.upcoming[0];
+  const ranked = [...active].sort((a, b) => b.trueMonthlyCost - a.trueMonthlyCost);
+  const top = ranked[0]?.trueMonthlyCost || 1;
 
-  const cards = [
+  const stories = [
     ...result.overlaps.map((g) => ({
       key: 'o' + g.join(),
-      tone: 'warn',
       label: 'Overlap',
-      title: g.join(' + '),
-      text: `These do similar jobs. Together ${inr(g.reduce((a, v) => a + byVendor[v].trueMonthlyCost, 0))}/month.`,
+      title: `${g.join(' and ')} do the same job`,
+      text: `Together ${inr(g.reduce((a, v) => a + byVendor[v].trueMonthlyCost, 0))} a month. Keep the one your team actually opens.`,
     })),
-    ...hikes.map((s) => ({
-      key: 'h' + s.vendor,
-      tone: 'bad',
-      label: 'Price went up',
-      title: `${s.vendor}: now ${inr(s.lastAmount)}`,
-      text: `It used to be about ${inr(s.typicalAmount)}. Check if you added seats or the plan changed.`,
-    })),
-    ...stopped.map((s) => ({
-      key: 's' + s.vendor,
-      tone: 'quiet',
-      label: 'Looks stopped',
-      title: s.vendor,
-      text: `No charge since ${shortDate(s.lastCharged)}. If you cancelled it, you're done. If not, check the card on file.`,
-    })),
+    ...active
+      .filter((s) => s.priceIncrease)
+      .map((s) => ({
+        key: 'h' + s.vendor,
+        label: 'Price went up',
+        tone: 'loss',
+        title: `${s.vendor} now costs ${inr(s.lastAmount)}`,
+        text: `It used to be about ${inr(s.typicalAmount)}. Check whether seats were added or the plan changed.`,
+      })),
+    ...subs
+      .filter((s) => s.possiblyCancelled)
+      .map((s) => ({
+        key: 's' + s.vendor,
+        label: 'Looks stopped',
+        title: `No ${s.vendor} charge since ${shortDate(s.lastCharged)}`,
+        text: "If you cancelled it, you're done. If not, the card on file may have changed.",
+      })),
   ];
 
   return (
     <motion.div
-      className="dash"
+      className="report"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
     >
-      <section className="summary">
-        <div className="headline">
-          <span className="kicker">You spend</span>
-          <span className="big">
-            <Money value={result.totalMonthly} />
-            <small>/month</small>
-          </span>
-          <span className="sub">
-            on software: {inr(result.totalMonthly * 12)} a year across {active.length} active tools
-          </span>
-        </div>
+      <header className="report-masthead">
+        <button className="wordmark" onClick={onHome} aria-label="SubSense home">
+          SubSense
+        </button>
+        <span className="report-dateline">
+          Software spend report
+          {result.period?.from && <>, statement {shortDate(result.period.from)} to {shortDate(result.period.to)}</>}
+          {result.analysedAt && <>, read {result.analysedAt}</>}
+          {result.sample && <strong className="sample-flag">Sample statement</strong>}
+        </span>
+        <motion.button whileTap={press} className="btn" onClick={onNew}>
+          Read another statement
+        </motion.button>
+      </header>
+
+      <main className="report-body">
+        <section className="lead" aria-labelledby="lead-title">
+          <h1 id="lead-title">
+            {active.length ? (
+              <>
+                <span className="lead-figure">
+                  <Money value={result.totalMonthly} />
+                </span>{' '}
+                a month goes to software.
+              </>
+            ) : (
+              'No software is still being billed.'
+            )}
+          </h1>
+          <p className="deck">
+            {active.length
+              ? `That is ${inr(result.totalMonthly * 12)} a year across ${active.length} active ${active.length === 1 ? 'tool' : 'tools'}.`
+              : `The ${subs.length === 1 ? 'plan' : 'plans'} below stopped charging before the statement ended.`}
+            {result.overlapSavings > 0 && <> Dropping overlapping tools would save about {inr(result.overlapSavings)} a month.</>}
+            {forexExtra > 0 && <> Another {inr(forexExtra)} a month disappears into forex markup and GST.</>}
+            {result.otherRecurring > 0 && (
+              <>
+                {' '}
+                {result.otherRecurring} other repeating {result.otherRecurring === 1 ? 'payment' : 'payments'} (rent, salaries,
+                suppliers) {result.otherRecurring === 1 ? 'was' : 'were'} left out.
+              </>
+            )}
+          </p>
+        </section>
+
         <motion.dl className="stats" variants={list} initial="hidden" animate="show">
           <motion.div variants={item}>
             <dt>Could save</dt>
-            <dd className="good">
+            <dd className="stat-figure good">
               <Money value={result.overlapSavings} />
-              <small>/mo</small>
+              <small> a month</small>
             </dd>
-            <dd className="note">by dropping overlapping tools</dd>
+            <dd className="stat-note">by dropping overlapping tools</dd>
           </motion.div>
           <motion.div variants={item}>
             <dt>Hidden forex and GST</dt>
-            <dd>
+            <dd className="stat-figure">
               <Money value={forexExtra} />
-              <small>/mo</small>
+              <small> a month</small>
             </dd>
-            <dd className="note">est. on USD-billed tools (3.5% markup + GST)</dd>
+            <dd className="stat-note">estimated on dollar-billed tools</dd>
           </motion.div>
           <motion.div variants={item}>
             <dt>Next renewal</dt>
-            {next ? (
-              <>
-                <dd>{next.vendor}</dd>
-                <dd className="note">
-                  {inr(next.lastAmount)} on {shortDate(next.nextRenewal)}
-                  {result.upcoming.length > 1 && `, then ${result.upcoming.length - 1} more within 30 days`}
-                </dd>
-              </>
-            ) : (
-              <>
-                <dd>None soon</dd>
-                <dd className="note">nothing renews in the next 30 days</dd>
-              </>
-            )}
+            <dd className="stat-figure">{next ? next.vendor : 'None soon'}</dd>
+            <dd className="stat-note">
+              {next
+                ? `${inr(next.lastAmount)} on ${shortDate(next.nextRenewal)}${result.upcoming.length > 1 ? `, then ${result.upcoming.length - 1} more within 30 days` : ''}`
+                : 'nothing renews in the next 30 days'}
+            </dd>
           </motion.div>
         </motion.dl>
-      </section>
 
-      <section>
-        <h2>Needs your attention</h2>
-        {cards.length ? (
-          <motion.ul className="cards" variants={list} initial="hidden" animate="show">
-            {cards.map((c) => (
-              <motion.li key={c.key} variants={item} className={`card ${c.tone}`}>
-                <span className="label">{c.label}</span>
-                <strong>{c.title}</strong>
-                <p>{c.text}</p>
-              </motion.li>
-            ))}
-          </motion.ul>
-        ) : (
-          <p className="muted">Nothing to fix. No overlaps, price hikes or forgotten plans found.</p>
-        )}
-      </section>
-
-      <section>
-        <div className="section-head">
-          <h2>Every subscription found</h2>
-          <motion.button whileTap={press} className="btn ghost" onClick={() => downloadCalendar(active)}>
-            <CalendarIcon /> Add renewals to calendar
-          </motion.button>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Tool</th>
-                <th>Billing</th>
-                <th className="num">Per month</th>
-                <th className="num">With forex</th>
-                <th>Next renewal</th>
-              </tr>
-            </thead>
-            <motion.tbody variants={list} initial="hidden" animate="show">
-              {subs.map((s) => (
-                <motion.tr key={s.vendor} variants={item} className={s.possiblyCancelled ? 'dim' : ''}>
-                  <td>
-                    <strong>{s.vendor}</strong>
-                    {s.priceIncrease && <span className="tag bad">price up</span>}
-                    {s.possiblyCancelled && <span className="tag">stopped?</span>}
-                    {!s.known && <span className="tag">unrecognised</span>}
-                  </td>
-                  <td className="cap">{s.cadence === 'unconfirmed' ? 'annual?' : s.cadence}</td>
-                  <td className="num">{inr(s.monthlyCost)}</td>
-                  <td className="num">{s.international ? inr(s.trueMonthlyCost) : '—'}</td>
-                  <td>
-                    {s.possiblyCancelled ? (
-                      '—'
-                    ) : (
-                      <>
-                        {shortDate(s.nextRenewal)}
-                        {daysUntil(s.nextRenewal) >= 0 && daysUntil(s.nextRenewal) <= 7 &&<span className="tag warn">in {daysUntil(s.nextRenewal)}d</span>}
-                      </>
-                    )}
-                  </td>
-                </motion.tr>
+        <div className="report-grid">
+          <section aria-labelledby="where-title">
+            <h2 id="where-title">Where it goes</h2>
+            <p className="section-note">Per month, including estimated forex. Hover or tap a bar for the yearly figure.</p>
+            <ol className="bars">
+              {ranked.map((s, i) => (
+                <li key={s.vendor} className="bar-row" tabIndex={0} aria-label={`${s.vendor}: ${inr(s.trueMonthlyCost)} a month, ${inr(s.trueMonthlyCost * 12)} a year`}>
+                  <span className="bar-name">{s.vendor}</span>
+                  <span className="bar-track" aria-hidden="true">
+                    <motion.span
+                      className="bar-fill"
+                      style={{ width: `${(s.trueMonthlyCost / top) * 100}%`, transformOrigin: 'left' }}
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{ duration: motionTokens.duration.slow, ease: motionTokens.easing.smooth, delay: 0.2 + i * 0.05 }}
+                    />
+                  </span>
+                  <span className="bar-value">{inr(s.trueMonthlyCost)}</span>
+                  <span className="bar-tip" role="tooltip">
+                    {inr(s.trueMonthlyCost * 12)} a year, billed {s.cadence === 'unconfirmed' ? 'yearly (one charge seen)' : s.cadence}
+                  </span>
+                </li>
               ))}
-            </motion.tbody>
-          </table>
-        </div>
-      </section>
+            </ol>
+          </section>
 
-      <div className="row actions">
-        <motion.button whileTap={press} className="btn" onClick={onNew}>
-          Analyse another statement
-        </motion.button>
-        <span className="muted">
-          {result.analysedAt && `Analysed ${result.analysedAt}. `}
-          <button className="btn link" onClick={onForget}>
-            Clear saved results from this browser
-          </button>
-        </span>
-      </div>
+          <section aria-labelledby="attention-title">
+            <h2 id="attention-title">Needs your attention</h2>
+            {stories.length ? (
+              <motion.ul className="stories" variants={list} initial="hidden" animate="show">
+                {stories.map((c) => (
+                  <motion.li key={c.key} variants={item} className={c.tone === 'loss' ? 'story is-loss' : 'story'}>
+                    <span className="story-label">{c.label}</span>
+                    <h3>{c.title}</h3>
+                    <p>{c.text}</p>
+                  </motion.li>
+                ))}
+              </motion.ul>
+            ) : (
+              <p className="section-note">Nothing to fix. No overlaps, price rises or forgotten plans.</p>
+            )}
+          </section>
+        </div>
+
+        <section aria-labelledby="ledger-title">
+          <div className="section-head">
+            <h2 id="ledger-title">Every subscription found</h2>
+            <motion.button whileTap={press} className="btn btn-ghost" onClick={() => downloadCalendar(active)}>
+              <CalendarIcon /> Add renewals to your calendar
+            </motion.button>
+          </div>
+          <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="ledger-title">
+            <table className="ledger-table">
+              <thead>
+                <tr>
+                  <th scope="col">Tool</th>
+                  <th scope="col">Billing</th>
+                  <th scope="col" className="num">
+                    Per month
+                  </th>
+                  <th scope="col" className="num">
+                    With forex
+                  </th>
+                  <th scope="col">Next renewal</th>
+                </tr>
+              </thead>
+              <tbody>
+                {subs.map((s) => {
+                  const days = daysUntil(s.nextRenewal);
+                  return (
+                    <tr key={s.vendor} className={s.possiblyCancelled ? 'is-dim' : ''}>
+                      <th scope="row">
+                        {s.vendor}
+                        {s.priceIncrease && <span className="tag is-loss">price up</span>}
+                        {s.possiblyCancelled && <span className="tag">stopped?</span>}
+                        {!s.known && <span className="tag">unrecognised</span>}
+                      </th>
+                      <td className="cap">{s.cadence === 'unconfirmed' ? 'yearly?' : s.cadence}</td>
+                      <td className="num">{inr(s.monthlyCost)}</td>
+                      <td className="num">{s.international ? inr(s.trueMonthlyCost) : <>·<span className="sr-only">not applicable</span></>}</td>
+                      <td>
+                        {s.possiblyCancelled ? (
+                          <>·<span className="sr-only">no renewal expected</span></>
+                        ) : (
+                          <>
+                            {shortDate(s.nextRenewal)}
+                            {days >= 0 && days <= 7 && <span className="tag is-soon">in {days}d</span>}
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <p className="report-foot">
+          {result.sample ? 'This is the sample statement; it is not saved. ' : 'Saved in this browser only. '}
+          {!result.sample && (
+            <button className="btn-link" onClick={onForget}>
+              Clear saved results
+            </button>
+          )}
+        </p>
+      </main>
     </motion.div>
   );
 }

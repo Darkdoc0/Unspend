@@ -41,3 +41,29 @@ test('parses Indian DD/MM/YYYY debit-column statements', () => {
   const rows = parseStatementCsv('Txn Date,Narration,Debit,Credit\n05/11/2026,"ZOOM.US, CA",1300,\n');
   assert.deepEqual(rows[0], { date: '2026-11-05', description: 'ZOOM.US, CA', amount: 1300 });
 });
+
+test('repeating payments that are not software stay out of the software total', () => {
+  const months = ['2026-08-05', '2026-09-05', '2026-10-05', '2026-11-05'];
+  const rows = [
+    ...months.map((date) => ({ date, description: 'NEFT OMNICOM MEDIA PVT', amount: 650000 })),
+    ...months.map((date) => ({ date, description: 'ACME CLOUD HOSTING SUBSCRIPTION', amount: 900 })),
+  ];
+  const r = detectSubscriptions(rows, { asOf });
+  assert.deepEqual(r.subscriptions.map((s) => s.vendor), ['acme cloud']);
+  assert.equal(r.otherRecurring, 1);
+  assert.equal(r.totalMonthly, 900);
+});
+
+test('an older statement is judged by its own last date, not today', () => {
+  const rows = ['2019-01-05', '2019-02-05', '2019-03-05'].map((date) => ({ date, description: 'SLACK TECHNOLOGIES', amount: 4200 }));
+  const r = detectSubscriptions(rows, { asOf });
+  assert.equal(r.subscriptions[0].possiblyCancelled, false);
+  assert.deepEqual(r.period, { from: '2019-01-05', to: '2019-03-05' });
+});
+
+test('vendor names match whole words only', () => {
+  assert.equal(normalizeVendor('ARIF HASANALI HALANI').known, false);
+  assert.equal(normalizeVendor('ASANA INC SAN FRANCISCO').vendor, 'Asana');
+  assert.equal(normalizeVendor('ZOOM.US 888-799-9666').vendor, 'Zoom');
+  assert.equal(normalizeVendor('CLAUDE.AI SUBSCRIPTION').vendor, 'Anthropic');
+});
