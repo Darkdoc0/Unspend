@@ -16,7 +16,8 @@
   <a href="#how-it-works">How it works</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#test-data">Test data</a> ·
-  <a href="docs/COMPLIANCE.md">Compliance notes</a>
+  <a href="docs/COMPLIANCE.md">Compliance notes</a> ·
+  <a href="LICENSE">MIT licence</a>
 </p>
 
 <p align="center">
@@ -185,3 +186,7 @@ node --env-file=.env.local scripts/gen-desk.mjs
 ```
 
 See [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) for the Indian regulatory review and why bank linking is deliberately left out.
+
+## Licence
+
+[MIT](LICENSE). The desk photos in `public/img/` were generated for this project and are covered by the same licence.
