@@ -28,7 +28,7 @@
 | 1. Scroll, and it reads | 2. It adds it up | 3. You get the report |
 |---|---|---|
 | <img src="docs/media/reading.jpeg" alt="A statement being read line by line: software charges highlighted in yellow, a running total on the right"> | <img src="docs/media/verdict.jpeg" alt="The verdict: 'That is ₹23,700 a month on software. ₹2,84,400 a year.' with the monthly figure circled in red"> | <img src="docs/media/report.jpeg" alt="The report: '₹23,700 a month goes to software', with could-save, hidden forex and next-renewal figures"> |
-| The landing page reads a sample statement as you scroll: every software charge gets highlighted and the total climbs. | It ends on the real monthly figure, circled. Every number comes from running the engine on the sample. | Drop your own CSV, Excel or PDF statement and get a report like this, built in your browser. |
+| A sample statement is read as you scroll; software charges get highlighted. | It lands on the real monthly figure, circled. | Your own statement becomes a report like this one. |
 
 **What the report finds**
 
@@ -63,24 +63,22 @@ npm run build      # static site in dist/, host anywhere (Vercel, Netlify, Cloud
 There is no backend. The whole app is a static site; reading, analysis and storage all happen in the visitor's browser tab.
 
 ```mermaid
-flowchart LR
-  file["Statement file<br/>CSV · Excel · PDF"]
-
-  subgraph tab["Your browser tab (nothing is uploaded)"]
-    direction LR
-    reader["statement.js<br/>reads the file<br/>(read-excel-file, pdf.js)"]
-    rows["rows<br/>date · description · amount"]
-    find["findRecurring()<br/>groups payees,<br/>finds billing cycles"]
-    sum["summarize()<br/>software or not,<br/>totals, overlaps, renewals"]
-    report["Report<br/>(React + Motion)"]
-    store[("localStorage<br/>saved report<br/>+ your corrections")]
-    ics["Calendar file<br/>(.ics)"]
+flowchart TB
+  file["Statement file: CSV, Excel or PDF"]
+  subgraph tab["Your browser tab · nothing is uploaded"]
+    reader["statement.js reads the file<br/>read-excel-file · pdf.js"]
+    find["findRecurring() groups payees<br/>and finds billing cycles"]
+    sum["summarize() decides what is software<br/>totals · overlaps · renewals"]
+    report["Report · React + Motion"]
+    store[("localStorage<br/>saved report + your corrections")]
+    ics["Calendar file .ics"]
   end
-
-  file --> reader --> rows --> find --> sum --> report
-  report -- "Not software /<br/>Count as software" --> store
-  store -- "corrections" --> sum
-  sum --> store
+  file --> reader
+  reader -- "rows: date, description, amount" --> find
+  find -- "repeating payees" --> sum
+  sum --> report
+  report -- "Not software / Count as software" --> store
+  store -- "your corrections" --> sum
   report --> ics
 ```
 
@@ -88,13 +86,13 @@ How each repeating payee is judged:
 
 ```mermaid
 flowchart TD
-  p["A payee in the statement"] --> r{"Charged on a monthly,<br/>quarterly or yearly rhythm?<br/>(or a known tool, even once)"}
-  r -- no --> x["Ignored: one-off spend"]
-  r -- yes --> c{"Have you corrected it?"}
-  c -- "yes" --> you["Your answer wins"]
-  c -- no --> k{"A known tool?<br/>(about 120 billing names)"}
+  p["A payee in the statement"] --> r{"Repeats monthly,<br/>quarterly or yearly?"}
+  r -- no --> x["Ignored as one-off spend<br/>(unless it is a known tool)"]
+  r -- yes --> c{"You corrected it?"}
+  c -- yes --> you["Your answer wins"]
+  c -- no --> k{"Known tool?"}
   k -- yes --> s["Counted as software"]
-  k -- no --> h{"Description says software,<br/>cloud, hosting, licence, domain…?"}
+  k -- no --> h{"Says software,<br/>hosting, licence…?"}
   h -- yes --> s
   h -- no --> o["Left out: rent, salaries,<br/>suppliers, tax"]
 ```
