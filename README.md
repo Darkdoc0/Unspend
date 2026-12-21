@@ -12,6 +12,10 @@
 </p>
 
 <p align="center">
+  <a href="https://unspend-lovat.vercel.app"><strong>Try it live → unspend-lovat.vercel.app</strong></a>
+</p>
+
+<p align="center">
   <a href="#run-it">Run it</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#architecture">Architecture</a> ·
@@ -56,7 +60,7 @@
 npm install
 npm run dev        # local dev server
 npm test           # engine tests (Vitest)
-npm run build      # static site in dist/, host anywhere (Vercel, Netlify, Cloudflare Pages)
+npm run build      # static site in dist/; the live copy is on Vercel and redeploys on every push to master
 ```
 
 ## Architecture

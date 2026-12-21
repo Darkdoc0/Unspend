@@ -8,3 +8,5 @@ test-data
 *.log
 coverage
 .claude/settings.local.json
+.vercel
+.env*
