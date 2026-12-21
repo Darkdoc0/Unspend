@@ -1,6 +1,6 @@
-# SubSense
+# Unspend
 
-Find every rupee your startup spends on software. Drop a bank or card statement (CSV, Excel .xlsx or PDF, password-protected PDFs included) and SubSense shows what you pay each month, which tools overlap, which prices went up, which plans look forgotten, and what renews next.
+Find every rupee your startup spends on software. Drop a bank or card statement (CSV, Excel .xlsx or PDF, password-protected PDFs included) and Unspend shows what you pay each month, which tools overlap, which prices went up, which plans look forgotten, and what renews next.
 
 **Everything runs in your browser.** The statement is never uploaded: there is no backend. Only the analysed result (tool names, amounts, dates) is saved, in `localStorage`, until you clear it. The sample report is never saved.
 

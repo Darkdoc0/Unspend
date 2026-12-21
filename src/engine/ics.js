@@ -7,7 +7,7 @@ export function renewalsIcs(subscriptions) {
     const name = s.vendor.replace(/[,;\\]/g, ' ');
     return [
       'BEGIN:VEVENT',
-      `UID:${name.replace(/\W/g, '')}-renewal@subsense`, // stable, so re-importing updates instead of duplicating
+      `UID:${name.replace(/\W/g, '')}-renewal@unspend`, // stable, so re-importing updates instead of duplicating
       `DTSTAMP:${day}T000000Z`,
       `DTSTART;VALUE=DATE:${day}`,
       `RRULE:${RRULE[s.cadence]}`,
@@ -21,5 +21,5 @@ export function renewalsIcs(subscriptions) {
     ].join('\r\n');
   });
   // shortcut: lines are not folded at 75 octets; fine while vendor names stay short, fold if long names appear.
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SubSense//EN', ...events, 'END:VCALENDAR', ''].join('\r\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Unspend//EN', ...events, 'END:VCALENDAR', ''].join('\r\n');
 }

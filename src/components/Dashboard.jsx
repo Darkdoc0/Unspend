@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import Logo from './Logo.jsx';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { renewalsIcs } from '../engine/ics.js';
 import { motionTokens, list, item } from '../lib/motion.js';
@@ -22,7 +23,7 @@ function Money({ value }) {
 
 function downloadCalendar(subs) {
   const url = URL.createObjectURL(new Blob([renewalsIcs(subs)], { type: 'text/calendar;charset=utf-8' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: 'subsense-renewals.ics' });
+  const a = Object.assign(document.createElement('a'), { href: url, download: 'unspend-renewals.ics' });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -73,8 +74,8 @@ export default function Dashboard({ result, onNew, onHome, onForget }) {
       exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
     >
       <header className="report-masthead">
-        <button className="wordmark" onClick={onHome} aria-label="SubSense home">
-          SubSense
+        <button className="wordmark" onClick={onHome} aria-label="Unspend home">
+          <Logo />
         </button>
         <span className="report-dateline">
           Software spend report

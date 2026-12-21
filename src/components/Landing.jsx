@@ -4,6 +4,7 @@ import { normalizeVendor } from '../engine/detect.js';
 import { inr, shortDate } from '../lib/format.js';
 import { analyseSample, sampleRows } from '../lib/sample.js';
 import Upload from './Upload.jsx';
+import Logo from './Logo.jsx';
 
 const rupees = (n) => n.toLocaleString('en-IN', { minimumFractionDigits: 2 });
 const day = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' });
@@ -183,7 +184,9 @@ export default function Landing({ upload, startAt = 'top' }) {
           </div>
           <div className="desk-dim" aria-hidden="true" />
           <header className="masthead">
-            <span className="wordmark">SubSense</span>
+            <span className="wordmark">
+              <Logo />
+            </span>
             <a className="btn btn-light" href="#read">
               Read your statement
             </a>
@@ -191,7 +194,7 @@ export default function Landing({ upload, startAt = 'top' }) {
           <div className="hero-copy">
             <h1 id="hero-title">Your bank statement already knows what software is costing you.</h1>
             <p>
-              SubSense reads it in your browser, finds every subscription, and shows what overlaps, what went up and
+              Unspend reads it in your browser, finds every subscription, and shows what overlaps, what went up and
               what renews next. Nothing is uploaded.
             </p>
             <div className="hero-actions">

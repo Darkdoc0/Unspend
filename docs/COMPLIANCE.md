@@ -1,4 +1,4 @@
-# SubSense — Compliance & Certification Review (India)
+# Unspend (formerly SubSense) — Compliance & Certification Review (India)
 
 _Researched 2026-12-11. Not legal advice: get a fintech/privacy lawyer to confirm before launch._
 
@@ -66,7 +66,7 @@ These apply to every service provider in India, startups included.
 | Google Workspace Admin SDK (login activity, seat usage) | Likely **sensitive** (confirm in the Admin SDK docs) | Brand verification + scope justification, no CASA. Admin-installed through Marketplace for domain-wide access. |
 | Microsoft 365 Graph (sign-in logs) | Admin consent | Microsoft Publisher Verification (needs an MPN ID). |
 
-**v1 workaround:** a **forward-to address** (`invoices@<company>.subsense.in`) instead of reading Gmail. That needs no restricted scope and no CASA. Add Admin SDK usage data in v2.
+**v1 workaround:** a **forward-to address** (`invoices@<company>.unspend.in`) instead of reading Gmail. That needs no restricted scope and no CASA. Add Admin SDK usage data in v2.
 
 ## 5. Card data
 
@@ -84,7 +84,7 @@ These apply to every service provider in India, startups included.
 - [ ] Private Limited Company (needed for B2B contracts and fundraising), DPIIT Startup India recognition (tax benefits)
 - [ ] GST registration (₹20L threshold for services; often needed earlier for B2B buyers)
 - [ ] Shops & Establishments registration (state-level)
-- [ ] Trademark search/filing for the final product name ("SubSense" is a working name, not cleared)
+- [ ] Trademark search/filing for the final product name ("Unspend" is the chosen name, not yet searched or cleared; "SubSense" was the working name)
 
 ## 8. Product-design guardrails from the above
 

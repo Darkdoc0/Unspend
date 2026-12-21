@@ -1,4 +1,4 @@
-/* SubSense: financial-press editorial. Paper and ink, one highlighter, one ledger red.
+/* Unspend: financial-press editorial. Paper and ink, one highlighter, one ledger red.
    Fonts and photos are bundled with the app (no third-party requests), so "nothing leaves your device" stays literally true. */
 :root {
   --paper: #f3eee4;
@@ -56,7 +56,18 @@ p { margin: 0; text-wrap: pretty; }
 .link-light { color: var(--on-night-2); }
 .link-light:hover { color: var(--on-night); }
 .btn-link { color: var(--ink-2); }
-.wordmark { font-family: var(--serif); font-size: 26px; font-weight: 600; letter-spacing: -0.02em; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
+.wordmark { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
+.logo { display: inline-flex; align-items: center; gap: 0.5rem; }
+.logo-word { font-family: var(--serif); font-size: 26px; font-weight: 560; letter-spacing: -0.015em; line-height: 1; }
+.logo-word i { font-weight: 420; }
+/* Ink tile on paper; on the night desk the tile turns paper so the mark still reads */
+.logo-tile { fill: var(--ink); }
+.logo-band { fill: var(--hl); }
+.logo-turn { stroke: var(--paper); }
+.logo-head { fill: var(--paper); }
+.masthead .logo-tile { fill: var(--paper); }
+.masthead .logo-turn { stroke: var(--ink); }
+.masthead .logo-head { fill: var(--ink); }
 
 /* ---------- Landing: shared stage ---------- */
 .stage { position: sticky; top: 0; height: 100svh; overflow: hidden; }

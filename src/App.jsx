@@ -8,7 +8,7 @@ import Landing from './components/Landing.jsx';
 import Dashboard from './components/Dashboard.jsx';
 
 // Only the analysed result is kept, in this browser. Raw statement text is never stored.
-const KEY = 'subsense.v1';
+const KEY = 'subsense.v1'; // pre-rename key, kept so results saved before the rename still load
 function loadSaved() {
   try {
     const r = JSON.parse(localStorage.getItem(KEY));
@@ -30,7 +30,7 @@ export default function App() {
 
   function show(r, { sample = false } = {}) {
     if (!r.subscriptions.length) {
-      const other = r.otherRecurring ? ` It has ${r.otherRecurring} other repeating payments (rent, salaries, suppliers), which SubSense leaves out.` : '';
+      const other = r.otherRecurring ? ` It has ${r.otherRecurring} other repeating payments (rent, salaries, suppliers), which Unspend leaves out.` : '';
       throw new Error(`No software subscriptions found in this statement.${other}`);
     }
     Object.assign(r, { analysedAt: today(), sample });
@@ -108,7 +108,7 @@ export default function App() {
         )}
       </AnimatePresence>
       <footer className="colophon">
-        <span>SubSense reads statements in your browser. Nothing you upload is sent to a server.</span>
+        <span>Unspend reads statements in your browser. Nothing you upload is sent to a server.</span>
         <span>Spend analytics only, not financial advice.</span>
       </footer>
     </MotionConfig>
