@@ -108,3 +108,17 @@ test('an unknown vendor groups the same way whatever the payment channel prefix'
   const names = ['POS 4123XXXXXX5678 REFRENS INVOICING', 'ACH D- REFRENS INVOICING', 'ME DC SI REFRENS INVOICING', 'SI-REFRENS INVOICING', 'ECOM REFRENS INVOICING'];
   assert.deepEqual([...new Set(names.map((n) => normalizeVendor(n).vendor))], ['refrens invoicing']);
 });
+
+test('an unlisted payee that bills like a plan is guessed as software; bills and people are not', () => {
+  const months = ['2026-08-24', '2026-09-24', '2026-10-24', '2026-11-24', '2026-12-24'];
+  const monthly = (description, amount) => months.map((date) => ({ date, description, amount }));
+  const r = detectSubscriptions([
+    ...monthly('REFRENS INVOICING', 1499), // plan price, steady: guessed
+    ...monthly('ACT FIBERNET', 1499), // plan price, but broadband
+    ...monthly('NEFT SALARY RAHUL', 74999), // too big to be a plan
+    ...monthly('SHARMA TRADERS', 18000), // steady but not priced like a plan
+    ...months.map((date, i) => ({ date, description: 'QUILLBOT', amount: 999 + i * 100 })), // price moves: not steady
+  ], { asOf });
+  assert.deepEqual(r.subscriptions.map((s) => [s.vendor, s.guessed]), [['refrens invoicing', true]]);
+  assert.equal(r.others.length, 4);
+});

@@ -74,14 +74,15 @@ p { margin: 0; text-wrap: pretty; }
 
 /* Acts 1-2: the desk at night, then the sheet rises until it is the page */
 .act-desk { height: 280svh; background: var(--night); color: var(--on-night); }
-.desk-plate { position: absolute; inset: -4%; background: var(--desk); transform: scale(1.04); }
+.desk-plate { position: absolute; inset: -4%; background: var(--desk); transform: scale(1.04); will-change: transform; }
 .lamp {
-  position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
-  background: radial-gradient(50% 55% at 18% 18%, rgba(255, 190, 110, 0.18), transparent 70%);
+  /* No blend mode: a full-screen screen-blend redrawn every scroll frame is what phones choke on. */
+  position: absolute; inset: 0; pointer-events: none; will-change: opacity, transform;
+  background: radial-gradient(50% 55% at 18% 18%, rgba(255, 196, 120, 0.15), transparent 70%);
 }
 .sheet-drift { position: absolute; right: 8vw; top: 14svh; width: min(34vw, 500px); perspective: 1600px; }
 .sheet {
-  aspect-ratio: 210 / 297; background: #f7f3ea; color: #2a251d; transform-origin: 50% 60%;
+  aspect-ratio: 210 / 297; background: #f7f3ea; color: #2a251d; transform-origin: 50% 60%; will-change: transform;
   transform: rotateX(36deg) rotateZ(-6deg);
   box-shadow: 0 2px 0 #d9d0bf, 0 40px 60px -20px rgba(0, 0, 0, 0.7), 0 12px 24px -8px rgba(0, 0, 0, 0.55);
 }
@@ -90,7 +91,7 @@ p { margin: 0; text-wrap: pretty; }
 .sheet-line { display: grid; grid-template-columns: 4.5em 1fr 6.5em; gap: 1em; border-bottom: 1px solid #e3dccd; }
 .sheet-line span:last-child, .ledger-row [role='cell']:last-child, .ledger-head span:last-child { text-align: right; }
 .sheet-line span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.desk-dim { position: absolute; inset: 0; background: var(--paper); opacity: 0; pointer-events: none; }
+.desk-dim { position: absolute; inset: 0; background: var(--paper); opacity: 0; pointer-events: none; will-change: opacity; }
 .masthead { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 22px var(--gutter); }
 .masthead .btn { min-height: 40px; font-size: 14px; }
 .hero-copy { position: absolute; left: var(--gutter); bottom: 14svh; max-width: min(42rem, 50vw); isolation: isolate; }
@@ -288,6 +289,8 @@ p { margin: 0; text-wrap: pretty; }
 @media (max-width: 760px) {
   :root { --desk: url('/img/desk-tall.jpg') center / cover no-repeat, radial-gradient(120% 90% at 30% 10%, #3a2a1c, #1b130d 45%, #0b0806); }
   .act-desk { height: 240svh; }
+  .sheet { box-shadow: 0 2px 0 #d9d0bf, 0 24px 32px -16px rgba(0, 0, 0, 0.6); } /* one soft shadow: cheaper to repaint as it scales */
+  .hero-copy, .masthead { will-change: transform, opacity; }
   .masthead .btn { display: none; }
   .hero-copy { top: 12svh; bottom: auto; right: var(--gutter); max-width: none; }
   .hero-copy h1 { font-size: clamp(36px, 10vw, 48px); }

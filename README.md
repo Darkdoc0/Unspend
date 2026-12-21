@@ -37,7 +37,7 @@
 
 **What the report finds**
 
-- **Every subscription:** about 120 tools recognised by name (Slack, Notion, AWS, Zoho, Keka, Tally and more), plus any repeating payment whose description says software, hosting, licence or domain.
+- **Every subscription:** about 120 tools recognised by name (Slack, Notion, AWS, Zoho, Keka, Tally and more), any repeating payment whose description says software, hosting, licence or domain, and unlisted tools that bill like a plan (the same ₹1,499 or ₹999 every month), marked *guessed*.
 - **Overlaps:** two tools doing the same job (OpenAI and Anthropic, Zoom and Google Workspace), and what dropping one would save.
 - **Price rises:** a plan that now costs more than it used to.
 - **Forgotten plans:** a charge that stopped arriving.
@@ -159,13 +159,13 @@ With reduced motion on, nothing is pinned or scrubbed: the same scene is shown s
 | `statement-huge.csv` (29 MB) | about 3.4 lakh | 5 years |
 | `statement-legacy.csv` | about 57,000 | 3 years, narrations cut to 25 characters |
 
-Each has 23 software plans: price rises, a cancelled plan, annual and quarterly billing, dollar-billed tools whose rupee amount drifts, the same tool under two names, card and standing-instruction prefixes, and one tool (Refrens) that nothing marks as software, so it is found only after a correction. Salaries, rent, tax, a loan, ads, everyday UPI and card spend, and lookalikes such as Linear Motors and Sentry Security must not count.
+Each has 23 software plans: price rises, a cancelled plan, annual and quarterly billing, dollar-billed tools whose rupee amount drifts, the same tool under two names, card and standing-instruction prefixes, and one tool (Refrens) that is in no list and whose description never says software, so it can only be found by how it bills. Salaries, rent, tax, a loan, ads, everyday UPI and card spend, and lookalikes such as Linear Motors and Sentry Security must not count.
 
 ```bash
 npm run score -- test-data/statement-large.csv
 ```
 
-grades Unspend against the key. Current result on every file: 22 of 23 found with no false positives; 23 of 23, exact to the rupee, after the one correction. The same seed always gives the same file; `--years`, `--per-day` and `--seed` make other sizes.
+grades Unspend against the key. Current result on every file: 23 of 23 found, exact to the rupee, with no false positives and no corrections. The same seed always gives the same file; `--years`, `--per-day` and `--seed` make other sizes.
 
 ## Checks
 
@@ -177,7 +177,7 @@ grades Unspend against the key. Current result on every file: 22 of 23 found wit
 
 - PDF reading is a heuristic: it groups text into lines and uses the running balance to tell debits from credits. Unusual bank layouts may need the CSV or Excel export.
 - The forex figure is an estimate (3.5% card markup plus 18% GST on it) for tools that usually bill in USD.
-- A tool that is not in the list and whose description never says software is missed until you mark it.
+- An unlisted tool with an odd price (₹1,640 rather than ₹1,499) is missed until you mark it; a gym or streaming plan on the company card can be guessed as software until you mark it *Not software*.
 - Old `.xls` Excel files are not read; save as `.xlsx` or CSV.
 - Not yet tested on a real iPhone or Android device (only emulated).
 

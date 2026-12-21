@@ -85,6 +85,20 @@ export const FOREX_FACTOR = 1 + 0.035 * 1.18;
 
 const DAY = 86400000;
 const SOFTWARE_HINT = /\b(subscr\w*|saas|software|cloud|licen[cs]e|hosting|domain|api|app ?store|google play|itunes|apple\.com)\b/i;
+// Payees that repeat but are never software, even when the amount looks like a plan price.
+const NOT_SOFTWARE_HINT = /\b(salary|salaries|wages|payroll|rent|lease|emi|loan|challan|gst|tds|epfo?|esic|tax|insurance|lombard|lic|premium|electricity|bescom|power|water|gas|fibernet|broadband|recharge|postpaid|airtel|jio|vodafone|bsnl|ads|advertising|security|motors|maintenance|society|school|fees?|tuition|sip|mutual|fund|credit card|card payment|bank|interest|transfer|self)\b/i;
+
+// An unlisted payee that bills like a SaaS plan: the same amount every time (or billed in dollars),
+// plan-sized, priced like a plan (1,499 / 999 / 2,449) and not named like rent, salary or a bill.
+// shortcut: a guess from price shape; a gym or OTT plan on the company card can pass, so the report labels it "guessed".
+function looksLikePlan(txns, international) {
+  if (txns.some((x) => NOT_SOFTWARE_HINT.test(x.description))) return false;
+  const last = txns[txns.length - 1].amount;
+  if (last > 50000) return false;
+  if (international) return true;
+  const steady = txns.length >= 2 && txns.every((x) => Math.abs(x.amount - last) <= last * 0.02);
+  return steady && /(99|49)(\.00?)?$/.test(String(last));
+}
 
 // A separate word only: "asana" must not match a payee named "Hasanali". Built once, not per row.
 const escape = (needle) => needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -178,7 +192,8 @@ export function findRecurring(rows, { asOf = new Date() } = {}) {
       known,
       // An unrecognised payee only counts as software if its narration says so; otherwise a repeating
       // payment is rent, salary or a supplier, and must not inflate the software total.
-      software: known || txns.some((x) => SOFTWARE_HINT.test(x.description)),
+      software: known || txns.some((x) => SOFTWARE_HINT.test(x.description)) || looksLikePlan(txns, international),
+      guessed: !known && !txns.some((x) => SOFTWARE_HINT.test(x.description)) && looksLikePlan(txns, international),
       cadence: cadence ?? 'unconfirmed',
       charges: txns.length,
       lastAmount: last.amount,

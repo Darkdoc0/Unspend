@@ -42,15 +42,18 @@ export default function Landing({ upload, startAt = 'top' }) {
       // Reading the statement: every row before `upto` has been read; software rows get highlighted
       // and their charge is added, so the tally climbs line by line to what the statement really paid.
       let shown = -1;
+      let prev = 0;
       const read = (upto) => {
         const n = Math.min(rows.length, Math.floor(upto));
         if (n === shown) return;
         shown = n;
+        // Only rows whose state changed are touched: re-classing every row restyles the whole list each frame.
+        for (let i = Math.max(0, Math.min(n, prev)); i < Math.max(n, prev); i++) rowEls[i].classList.toggle('is-read', i < n);
+        prev = n;
         let paid = 0;
         let charges = 0;
         const tools = new Set();
         rows.forEach((r, i) => {
-          rowEls[i].classList.toggle('is-read', i < n);
           if (i < n && r.sub) {
             paid += r.amount;
             charges += 1;
@@ -69,6 +72,7 @@ export default function Landing({ upload, startAt = 'top' }) {
         rowEls.forEach((el) => el.classList.remove('is-read'));
         verdict.classList.remove('is-shown');
         list.style.transform = '';
+        prev = 0;
       };
 
       if (self.matches.reduce) {
@@ -106,12 +110,17 @@ export default function Landing({ upload, startAt = 'top' }) {
       const [ring] = svg.createDrawable('.verdict-ring path');
       let ringShown = false;
       const reader = { i: 0 };
+      // Row height read once (and on resize), never inside the scroll update: reading layout right after
+      // the class changes above forces a full layout every frame, which is what made phones stutter.
+      let rowH = rowEls[0].offsetHeight;
+      const onResize = () => { rowH = rowEls[0].offsetHeight; };
+      addEventListener('resize', onResize);
       animate(reader, {
         i: rows.length * 1.22, // the last fifth of the scroll holds on the verdict
         ease: 'linear',
         duration: 1000,
         onUpdate: () => {
-          list.style.transform = `translateY(${-Math.min(reader.i, rows.length - 1) * rowEls[0].offsetHeight}px)`;
+          list.style.transform = `translate3d(0,${-Math.min(reader.i, rows.length - 1) * rowH}px,0)`;
           read(reader.i);
           const done = reader.i >= rows.length;
           if (done === ringShown) return;
@@ -153,6 +162,7 @@ export default function Landing({ upload, startAt = 'top' }) {
 
       return () => {
         removeEventListener('pointermove', onMove);
+        removeEventListener('resize', onResize);
         clear();
       };
     });

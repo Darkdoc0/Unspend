@@ -61,9 +61,9 @@ const SOFTWARE = [
   { vendor: 'Keka', text: 'KEKA HR PAYROLL', alt: 'KEKA TECHNOLOGIES PVT LTD', cadence: 'monthly', day: 6, price: () => 8500 },
   { vendor: 'BrowserStack', text: 'BROWSERSTACK SOFTWARE PVT LTD', cadence: 'monthly', day: 17, price: () => 12999 },
   { vendor: 'Postman', text: 'GETPOSTMAN.COM SAN FRANCISCO USD', cadence: 'monthly', day: 21, usd: 57 },
-  // Not in Unspend's vendor list and nothing in the narration says software: found only once the user marks it.
+  // Not in Unspend's vendor list and nothing in the narration says software: found only by its plan-shaped price.
   { vendor: 'refrens invoicing', text: 'REFRENS INVOICING', cadence: 'monthly', day: 24, price: () => 1499,
-    note: 'unknown vendor with no software words: Unspend misses it until you click "Count as software"' },
+    note: 'unknown vendor with no software words: found as a guess from its steady plan price' },
 ];
 
 // Repeating payments that are NOT software. A correct reader leaves every one of these out.

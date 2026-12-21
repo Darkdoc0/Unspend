@@ -41,9 +41,12 @@ function Verdict({ s, isSoftware, onCorrect }) {
     );
   }
   return (
+    <>
+      {s.guessed && isSoftware && <span className="tag" title="Not in Unspend's list, but it bills like a software plan">guessed</span>}
     <button className="btn-link correct-btn" onClick={() => onCorrect(s.vendor, !isSoftware)} aria-label={`${s.vendor}: ${isSoftware ? 'not software' : 'count as software'}`}>
       {isSoftware ? 'Not software' : 'Count as software'}
     </button>
+    </>
   );
 }
 
@@ -247,7 +250,7 @@ export default function Dashboard({ result, corrections, onCorrect, onForgetCorr
                         {s.vendor}
                         {s.priceIncrease && <span className="tag is-loss">price up</span>}
                         {s.possiblyCancelled && <span className="tag">stopped?</span>}
-                        {!s.known && <span className="tag">unrecognised</span>}
+                        {!s.known && !s.guessed && <span className="tag">unrecognised</span>}
                       </th>
                       <td className="cap">{s.cadence === 'unconfirmed' ? 'yearly?' : s.cadence}</td>
                       <td className="num">{inr(s.monthlyCost)}</td>
