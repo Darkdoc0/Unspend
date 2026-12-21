@@ -9,8 +9,8 @@ import Logo from './Logo.jsx';
 const rupees = (n) => n.toLocaleString('en-IN', { minimumFractionDigits: 2 });
 const day = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' });
 
-// One continuous scene: the desk, the sheet rising to fill the screen, the visitor's scroll reading it
-// (the signature move), the findings as clippings, the proof, and finally their own statement.
+// One continuous scroll scene: the desk, the sheet rising to fill the screen, the scroll reading it
+// line by line, the findings as clippings, the privacy proof, and finally the visitor's own statement.
 export default function Landing({ upload, startAt = 'top' }) {
   const root = useRef(null);
   const result = useMemo(analyseSample, []);
@@ -83,7 +83,7 @@ export default function Landing({ upload, startAt = 'top' }) {
 
       // Acts 1 and 2: desk to page. Layers move at different rates so the desk has depth.
       const sheet = $('.sheet');
-      // shortcut: cover scale is measured once; a big window resize mid-scroll leaves an edge showing until reload.
+      // Limit: the cover scale is measured once; a large resize mid-scroll can leave an edge showing until reload.
       const cover = Math.max(innerWidth / sheet.offsetWidth, innerHeight / sheet.offsetHeight) * 1.35;
       createTimeline({
         defaults: { ease: 'linear', duration: 1000 },
@@ -106,12 +106,12 @@ export default function Landing({ upload, startAt = 'top' }) {
       };
       addEventListener('pointermove', onMove);
 
-      // Act 3, the peak: the scroll position is the reading position.
+      // Act 3: the scroll position is the reading position.
       const [ring] = svg.createDrawable('.verdict-ring path');
       let ringShown = false;
       const reader = { i: 0 };
-      // Row height read once (and on resize), never inside the scroll update: reading layout right after
-      // the class changes above forces a full layout every frame, which is what made phones stutter.
+      // Row height is read once (and on resize), never inside the scroll update: reading layout right
+      // after changing classes forces a full layout on every frame.
       let rowH = rowEls[0].offsetHeight;
       const onResize = () => { rowH = rowEls[0].offsetHeight; };
       addEventListener('resize', onResize);

@@ -42,7 +42,7 @@ export function parseStatementLines(lines) {
   return rows;
 }
 
-// shortcut: groups text by rounded y position, which can merge or split rows on unusual layouts; upgrade to column detection per bank if needed.
+// Limit: text is grouped by rounded y position, which can merge or split rows on unusual layouts.
 export async function extractPdfLines(data, password) {
   const pdfjs = await import('pdfjs-dist');
   const { default: workerSrc } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
@@ -91,7 +91,7 @@ async function readExcel(file) {
 // Throws pdf.js's PasswordException for locked PDFs; the caller asks for the password and retries.
 export async function readStatement(file, password) {
   if (/\.xls$/i.test(file.name)) {
-    // shortcut: old binary .xls is not parsed; most banks also offer .xlsx or CSV.
+    // Old binary .xls is not read; most banks also offer .xlsx or CSV.
     throw new Error('Old Excel (.xls) files are not supported yet. Open it in Excel or Sheets and save as .xlsx or CSV.');
   }
   if (/\.xlsx$/i.test(file.name)) return readExcel(file);

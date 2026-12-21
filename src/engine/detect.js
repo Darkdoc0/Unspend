@@ -19,7 +19,7 @@ const KNOWN_VENDORS = [
   ['vercel', 'Vercel'], ['digitalocean', 'DigitalOcean'], ['mailchimp', 'Mailchimp'],
   ['calendly', 'Calendly'], ['loom.com', 'Loom'], ['loom inc', 'Loom'], ['loom, inc', 'Loom'], ['grammarly', 'Grammarly'], ['webflow', 'Webflow'],
   ['intercom', 'Intercom'], ['airtable', 'Airtable'], ['clickup', 'ClickUp'], ['asana', 'Asana'],
-  // Built for Indian companies
+  // Indian tools
   ['keka', 'Keka'], ['darwinbox', 'Darwinbox'], ['greythr', 'greytHR'], ['leadsquared', 'LeadSquared'],
   ['chargebee', 'Chargebee'], ['browserstack', 'BrowserStack'], ['moengage', 'MoEngage'], ['clevertap', 'CleverTap'],
   ['webengage', 'WebEngage'], ['exotel', 'Exotel'], ['knowlarity', 'Knowlarity'], ['interakt', 'Interakt'],
@@ -68,7 +68,7 @@ const OVERLAP_GROUPS = [
 ];
 
 // Vendors that usually bill Indian customers in USD, so the card adds a forex markup.
-// shortcut: list-based guess, upgrade by reading the markup lines banks print on the statement.
+// Limit: a list-based guess; reading the markup lines banks print would be exact.
 const USD_BILLED = new Set([
   'Notion', 'Slack', 'Figma', 'Zoom', 'Atlassian', 'GitHub', 'OpenAI', 'Anthropic', 'HubSpot',
   'Dropbox', 'Miro', 'Linear', 'Vercel', 'DigitalOcean', 'Mailchimp', 'Calendly', 'Loom',
@@ -90,7 +90,7 @@ const NOT_SOFTWARE_HINT = /\b(salary|salaries|wages|payroll|rent|lease|emi|loan|
 
 // An unlisted payee that bills like a SaaS plan: the same amount every time (or billed in dollars),
 // plan-sized, priced like a plan (1,499 / 999 / 2,449) and not named like rent, salary or a bill.
-// shortcut: a guess from price shape; a gym or OTT plan on the company card can pass, so the report labels it "guessed".
+// Limit: a guess from price shape. A gym or streaming plan can pass, so the report labels it "guessed".
 function looksLikePlan(txns, international) {
   if (txns.some((x) => NOT_SOFTWARE_HINT.test(x.description))) return false;
   const last = txns[txns.length - 1].amount;
@@ -190,8 +190,8 @@ export function findRecurring(rows, { asOf = new Date() } = {}) {
     candidates.push({
       vendor,
       known,
-      // An unrecognised payee only counts as software if its narration says so; otherwise a repeating
-      // payment is rent, salary or a supplier, and must not inflate the software total.
+      // An unlisted payee counts only if its description says software or it bills like a plan;
+      // other repeating payments (rent, salaries, suppliers) stay out of the software total.
       software: known || txns.some((x) => SOFTWARE_HINT.test(x.description)) || looksLikePlan(txns, international),
       guessed: !known && !txns.some((x) => SOFTWARE_HINT.test(x.description)) && looksLikePlan(txns, international),
       cadence: cadence ?? 'unconfirmed',

@@ -26,7 +26,7 @@ function loadSaved() {
   if (!Array.isArray(r?.subscriptions) || !Array.isArray(r.overlaps) || !Array.isArray(r.upcoming)) return null;
   // Saves from before corrections existed hold only the software list.
   const candidates = Array.isArray(r.candidates) ? r.candidates : r.subscriptions.map((s) => ({ ...s, software: true }));
-  // Re-totalled on load, so a save made by an older version picks up later fixes (e.g. duplicate overlaps).
+  // Re-totalled on load, so a save from an older version picks up later fixes.
   const fresh = summarize({ candidates, period: r.period, hiddenOthers: r.hiddenOthers || 0 }, { corrections: loadCorrections() });
   return { ...fresh, analysedAt: r.analysedAt, sample: r.sample };
 }

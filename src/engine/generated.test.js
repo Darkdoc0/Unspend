@@ -3,8 +3,8 @@ import { generate, toBankCsv, toSignedCsv } from '../../scripts/gen-statement.mj
 import { score } from '../../scripts/score-statement.mjs';
 import { detectSubscriptions, parseStatementCsv } from './detect.js';
 
-// Known limits, kept visible here so a fix shows up as a test to update rather than going unnoticed.
-const EXPECTED_MISSES = new Set(); // Refrens is unlisted but bills like a plan, so it is guessed
+// Plans the engine is allowed to miss. Empty: every planted plan, Refrens included, must be found.
+const EXPECTED_MISSES = new Set();
 const EXPECTED_FALSE_POSITIVES = [];
 
 test.each([

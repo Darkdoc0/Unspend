@@ -20,6 +20,6 @@ export function renewalsIcs(subscriptions) {
       'END:VEVENT',
     ].join('\r\n');
   });
-  // shortcut: lines are not folded at 75 octets; fine while vendor names stay short, fold if long names appear.
+  // Limit: lines are not folded at 75 octets, which is fine while vendor names stay short.
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Unspend//EN', ...events, 'END:VCALENDAR', ''].join('\r\n');
 }
