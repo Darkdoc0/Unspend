@@ -1,0 +1,83 @@
+// Turns an uploaded statement file (CSV or PDF) into rows. Runs entirely in the browser.
+import { parseStatementCsv, toIso } from './detect.js';
+
+const DATE = /^(\d{1,2})[\s/-]([A-Za-z]{3}|\d{1,2})[\s/,-]*(\d{2,4})\b/;
+const AMOUNT = /(?<![\d.])((?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2})(?:\s*(cr|dr)\b)?/gi;
+// Card lines often show the foreign amount too ("USD 20.00 1,680.50"); only the INR figure counts.
+const FOREIGN = /\b(usd|eur|gbp|sgd|aud|cad|aed)\s*[\d,]+\.\d{2}/gi;
+const CREDIT_WORDS = /\b(salary|refund|reversal|interest credit|cashback|deposit)\b/i;
+
+const num = (s) => Number(s.replace(/,/g, ''));
+
+// Bank PDFs list: date, narration, [value date], withdrawal or deposit, balance.
+// A text line can't say which column an amount sat in, so the balance moving down marks a debit.
+export function parseStatementLines(lines) {
+  const rows = [];
+  let prevBalance = null;
+  for (const raw of lines) {
+    const line = raw.replace(FOREIGN, ' $1 ').replace(/\s+/g, ' ');
+    const m = line.trim().match(DATE);
+    const date = m && toIso(m[0]);
+    if (!date) continue;
+    const amounts = [...line.matchAll(AMOUNT)];
+    if (!amounts.length) continue;
+    const rest = line.trim().slice(m[0].length);
+    const description = rest.slice(0, rest.indexOf(amounts[0][0])).replace(/\s\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\s*$/, '').trim();
+
+    let amount = num(amounts.at(-1)[1]);
+    let debit;
+    if (amounts.length >= 2) {
+      amount = num(amounts.at(-2)[1]);
+      const balance = num(amounts.at(-1)[1]);
+      debit = prevBalance === null ? !CREDIT_WORDS.test(description) : balance < prevBalance;
+      prevBalance = balance;
+    } else {
+      // Card statements: one amount per line, credits marked "Cr". Savings lines with one
+      // amount are opening/closing balances; those carry no description worth keeping.
+      debit = amounts[0][2]?.toLowerCase() !== 'cr' && !CREDIT_WORDS.test(description) && !/balance/i.test(description);
+      if (/balance/i.test(description)) prevBalance = amount;
+    }
+    if (debit) rows.push({ date, description, amount });
+  }
+  return rows;
+}
+
+// shortcut: groups text by rounded y position, which can merge or split rows on unusual layouts; upgrade to column detection per bank if needed.
+export async function extractPdfLines(data, password) {
+  const pdfjs = await import('pdfjs-dist');
+  const { default: workerSrc } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+  pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+  const task = pdfjs.getDocument({ data, password });
+  const lines = [];
+  try {
+    await readPages(await task.promise, lines);
+  } finally {
+    task.destroy(); // frees the statement from the pdf.js worker
+  }
+  return lines;
+}
+
+async function readPages(doc, lines) {
+  for (let p = 1; p <= doc.numPages; p++) {
+    const { items } = await (await doc.getPage(p)).getTextContent();
+    const byY = new Map();
+    for (const it of items) {
+      if (!it.str?.trim()) continue;
+      const y = Math.round(it.transform[5] / 3);
+      if (!byY.has(y)) byY.set(y, []);
+      byY.get(y).push(it);
+    }
+    for (const [, its] of [...byY].sort((a, b) => b[0] - a[0])) {
+      lines.push(its.sort((a, b) => a.transform[4] - b.transform[4]).map((i) => i.str).join(' '));
+    }
+  }
+}
+
+// Throws pdf.js's PasswordException for locked PDFs; the caller asks for the password and retries.
+export async function readStatement(file, password) {
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!isPdf) return parseStatementCsv(await file.text());
+  const rows = parseStatementLines(await extractPdfLines(new Uint8Array(await file.arrayBuffer()), password));
+  if (!rows.length) throw new Error('No transactions found in this PDF. Try the CSV or Excel export from your bank instead.');
+  return rows;
+}

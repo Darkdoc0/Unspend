@@ -1,0 +1,61 @@
+import { test, expect } from 'vitest';
+import { parseStatementLines } from './statement.js';
+import { renewalsIcs } from './ics.js';
+import { detectSubscriptions, parseStatementCsv } from './detect.js';
+
+test('reads a savings-account PDF layout, using the balance to tell debits from credits', () => {
+  const rows = parseStatementLines([
+    'Date Narration Chq./Ref.No. Value Dt Withdrawal Amt. Deposit Amt. Closing Balance',
+    '01/11/26 OPENING BALANCE 1,00,000.00',
+    '03/11/26 ACH D- SLACK TECHNOLOGIES 000123 03/11/26 4,900.00 95,100.00',
+    '05/11/26 NEFT CR-ACME CLIENT PAYMENT 05/11/26 50,000.00 1,45,100.00',
+    '10/11/26 POS 4521XXXXXXXX1234 NOTION LABS 10/11/26 2,400.00 1,42,700.00',
+  ]);
+  expect(rows).toEqual([
+    { date: '2026-11-03', description: 'ACH D- SLACK TECHNOLOGIES 000123', amount: 4900 },
+    { date: '2026-11-10', description: 'POS 4521XXXXXXXX1234 NOTION LABS', amount: 2400 },
+  ]);
+});
+
+test('reads a credit-card PDF layout with month names and Cr markers', () => {
+  const rows = parseStatementLines([
+    '15 Nov 2026 OPENAI *CHATGPT SUBSCR 1,700.00',
+    '18 Nov 2026 PAYMENT RECEIVED - THANK YOU 20,000.00 Cr',
+    '20-Nov-2026 CLAUDE.AI SUBSCRIPTION 1,800.00',
+  ]);
+  expect(rows.map((r) => [r.date, r.amount])).toEqual([['2026-11-15', 1700], ['2026-11-20', 1800]]);
+});
+
+test('card lines with a foreign amount keep only the INR figure', () => {
+  const rows = parseStatementLines(['07 Nov 2026 FIGMA INC SAN FRANCISCO USD 20.00 1,680.50']);
+  expect(rows).toEqual([{ date: '2026-11-07', description: 'FIGMA INC SAN FRANCISCO USD', amount: 1680.5 }]);
+});
+
+test('CSV: signed amounts treat only negatives as charges; bad dates and totals rows are skipped', () => {
+  const rows = parseStatementCsv(
+    'Date,Description,Amount\n05-Nov-2026,ZOOM.US,-1300\n06/11/2026 10:30,REFUND ZOOM,1300\n31/02/2026,BAD DATE,-50\nTotal,,-1300\n',
+  );
+  expect(rows).toEqual([
+    { date: '2026-11-05', description: 'ZOOM.US', amount: 1300 },
+    { date: '2026-11-06', description: 'REFUND ZOOM', amount: 0 },
+  ]);
+});
+
+test('results never contain card or account numbers from the statement', () => {
+  const rows = ['2026-09-05', '2026-10-05', '2026-11-05'].map((date) => ({
+    date, description: 'POS 4521 8899 1234 5678 SOMETOOL PTE', amount: 999,
+  }));
+  const out = JSON.stringify(detectSubscriptions(rows, { asOf: new Date('2026-11-20') }));
+  expect(out).not.toMatch(/\d{4}\s?\d{4}/);
+});
+
+test('calendar export has one repeating event per renewal with a 3-day alarm', () => {
+  const ics = renewalsIcs([
+    { vendor: 'Slack', cadence: 'monthly', nextRenewal: '2027-01-02', lastAmount: 4900 },
+    { vendor: 'Atlassian', cadence: 'unconfirmed', nextRenewal: '2027-03-01', lastAmount: 96000 },
+  ]);
+  expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(2);
+  expect(ics).toContain('DTSTART;VALUE=DATE:20270102');
+  expect(ics).toContain('RRULE:FREQ=YEARLY');
+  expect(ics).toContain('TRIGGER:-P3D');
+});
