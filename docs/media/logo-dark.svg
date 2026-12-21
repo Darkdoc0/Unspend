@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="72" viewBox="0 0 300 72" role="img" aria-label="Unspend">
+  <rect x="0" y="4" width="64" height="64" rx="14" fill="#f3eee4"/>
+  <rect x="10" y="48" width="44" height="9" fill="#f1cf4a"/>
+  <path d="M42 20v17a10 10 0 0 1-20 0v-9" fill="none" stroke="#17140f" stroke-width="7"/>
+  <path d="M13 29 22 15 31 29z" fill="#17140f"/>
+  <text x="82" y="52" font-family="Newsreader, Georgia, 'Times New Roman', serif" font-size="46" fill="#f3eee4" letter-spacing="-0.5"><tspan font-style="italic">Un</tspan>spend</text>
+</svg>
