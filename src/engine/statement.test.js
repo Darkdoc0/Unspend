@@ -31,6 +31,15 @@ test('card lines with a foreign amount keep only the INR figure', () => {
   expect(rows).toEqual([{ date: '2026-11-07', description: 'FIGMA INC SAN FRANCISCO USD', amount: 1680.5 }]);
 });
 
+test('a savings narration ending in USD keeps its rupee amount, not the balance', () => {
+  const lines = ['03/07/2026 SLACK TECHNOLOGIES 4,200.00 4,95,800.00', '10/07/2026 NOTION LABS INC USD 2,400.00 4,93,400.00'];
+  expect(parseStatementLines(lines).map((r) => r.amount)).toEqual([4200, 2400]);
+  expect(parseStatementLines(lines.slice(1)).map((r) => r.amount)).toEqual([2400]); // no earlier balance to compare
+  // The foreign figure, the rupee amount and the balance all on one line.
+  expect(parseStatementLines([lines[0], '11/07/2026 FIGMA USD 20.00 1,680.50 4,94,119.50']).map((r) => r.amount)).toEqual([4200, 1680.5]);
+  expect(parseStatementLines(['15 Nov 2026 OPENAI USD 1,700.00']).map((r) => r.amount)).toEqual([1700]);
+});
+
 test('CSV: signed amounts treat only negatives as charges; bad dates and totals rows are skipped', () => {
   const rows = parseStatementCsv(
     'Date,Description,Amount\n05-Nov-2026,ZOOM.US,-1300\n06/11/2026 10:30,REFUND ZOOM,1300\n31/02/2026,BAD DATE,-50\nTotal,,-1300\n',

@@ -4,10 +4,25 @@ import { parseStatementCsv, parseStatementTable, toIso } from './detect.js';
 const DATE = /^(\d{1,2})[\s/-]([A-Za-z]{3}|\d{1,2})[\s/,-]*(\d{2,4})\b/;
 const AMOUNT = /(?<![\d.])((?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2})(?:\s*(cr|dr)\b)?/gi;
 // Card lines often show the foreign amount too ("USD 20.00 1,680.50"); only the INR figure counts.
-const FOREIGN = /\b(usd|eur|gbp|sgd|aud|cad|aed)\s*[\d,]+\.\d{2}/gi;
+const FOREIGN = /\b(usd|eur|gbp|sgd|aud|cad|aed)\s*([\d,]+\.\d{2})/gi;
 const CREDIT_WORDS = /\b(salary|refund|reversal|interest credit|cashback|deposit)\b/i;
 
 const num = (s) => Number(s.replace(/,/g, ''));
+
+// A narration can also just end in "USD" before the rupee amount ("NOTION INC USD 2,400.00 97,600.00"), so the
+// figure is dropped as foreign only if a rupee amount follows it and the two are not a charge and its balance.
+function dropForeign(line, prevBalance) {
+  return line.replace(FOREIGN, (whole, code, figure, at) => {
+    const after = [...line.slice(at + whole.length).matchAll(AMOUNT)].map((m) => num(m[1]));
+    if (!after.length) return whole;
+    if (after.length === 1) {
+      const a = num(figure);
+      const isBalance = prevBalance === null ? after[0] / a < 15 || after[0] / a > 150 : Math.abs(Math.abs(prevBalance - after[0]) - a) < 0.01;
+      if (isBalance) return whole;
+    }
+    return ` ${code} `;
+  });
+}
 
 // Bank PDFs list: date, narration, [value date], withdrawal or deposit, balance.
 // A text line can't say which column an amount sat in, so the balance moving down marks a debit.
@@ -15,7 +30,7 @@ export function parseStatementLines(lines) {
   const rows = [];
   let prevBalance = null;
   for (const raw of lines) {
-    const line = raw.replace(FOREIGN, ' $1 ').replace(/\s+/g, ' ');
+    const line = dropForeign(raw, prevBalance).replace(/\s+/g, ' ');
     const m = line.trim().match(DATE);
     const date = m && toIso(m[0]);
     if (!date) continue;
