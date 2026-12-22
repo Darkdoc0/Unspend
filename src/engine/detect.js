@@ -82,6 +82,10 @@ const USD_BILLED = new Set([
 ]);
 // Typical Indian card: 3.5% forex markup, plus 18% GST charged on that markup.
 export const FOREX_FACTOR = 1 + 0.035 * 1.18;
+// A payee with one of these in its name is an Indian company, so it bills in rupees with Indian GST.
+const INDIAN_BILLER = /\b(india|pvt|private limited)\b/i;
+// IGST a registered company pays itself (reverse charge) when a foreign supplier's invoice has no Indian GST.
+export const GST_RATE = 0.18;
 
 const DAY = 86400000;
 const SOFTWARE_HINT = /\b(subscr\w*|saas|software|cloud|licen[cs]e|hosting|domain|api|app ?store|google play|itunes|apple\.com)\b/i;
@@ -145,7 +149,25 @@ export function detectSubscriptions(rows, { asOf = new Date(), corrections = {} 
   return summarize(findRecurring(rows, { asOf }), { asOf, corrections });
 }
 
+// One payee's charges, split where two accounts pay it over the same period (two plans). Accounts that
+// pay one after the other are a single plan whose card changed.
+function plansOf(txns) {
+  const byAccount = new Map();
+  for (const x of txns) {
+    if (!byAccount.has(x.account)) byAccount.set(x.account, []);
+    byAccount.get(x.account).push(x);
+  }
+  const plans = [];
+  for (const own of [...byAccount.values()].sort((a, b) => a[0].t - b[0].t)) {
+    const earlier = plans.find((p) => p[p.length - 1].t < own[0].t);
+    if (earlier) for (const x of own) earlier.push(x);
+    else plans.push(own);
+  }
+  return plans;
+}
+
 // Stage 1: every payee that repeats, with the rules' guess at whether it is software.
+// Rows may carry an `account` (see merge.js); without one they all belong to the same statement.
 export function findRecurring(rows, { asOf = new Date() } = {}) {
   const groups = new Map();
   for (const r of rows) {
@@ -159,16 +181,23 @@ export function findRecurring(rows, { asOf = new Date() } = {}) {
   // A loop, not Math.max(...dates): spreading lakhs of rows overflows the call stack.
   let statementStart = Infinity;
   let statementEnd = -Infinity;
+  const accountEnd = new Map();
   for (const { txns } of groups.values()) {
     for (const x of txns) {
       if (x.t < statementStart) statementStart = x.t;
       if (x.t > statementEnd) statementEnd = x.t;
+      if (!(x.t <= accountEnd.get(x.account))) accountEnd.set(x.account, x.t);
     }
   }
 
   const candidates = [];
+  const plans = [];
   for (const [vendor, { known, txns }] of groups) {
     txns.sort((a, b) => a.t - b.t);
+    const own = plansOf(txns);
+    for (const p of own) plans.push({ vendor, known, txns: p, split: own.length > 1 });
+  }
+  for (const { vendor, known, txns, split } of plans) {
     let cadence = null;
     if (txns.length >= 2) {
       const gaps = txns.slice(1).map((x, i) => (x.t - txns[i].t) / DAY);
@@ -183,12 +212,17 @@ export function findRecurring(rows, { asOf = new Date() } = {}) {
     const gapMs = NEXT_GAP_DAYS[effectiveCadence] * DAY;
     let next = last.t + gapMs;
     while (next < asOf.getTime()) next += gapMs; // a renewal date in the past is useless to show
-    const daysSinceLast = Math.round((statementEnd - last.t) / DAY);
+    // Judged against its own account: a card statement ending in June says nothing about July.
+    const daysSinceLast = Math.round((accountEnd.get(last.account) - last.t) / DAY);
     const monthlyCost = Math.round(last.amount * MONTHLY_FACTOR[effectiveCadence]); // current price, not historical
-    const international = USD_BILLED.has(vendor) || txns.some((x) => /\b(usd|intl|foreign|fx)\b/i.test(x.description));
+    const international =
+      !INDIAN_BILLER.test(last.description) &&
+      (USD_BILLED.has(vendor) || txns.some((x) => /\b(usd|intl|foreign|fx)\b/i.test(x.description)));
 
     candidates.push({
       vendor,
+      id: split ? `${vendor} · ${last.account}` : vendor,
+      ...(split && { account: last.account }),
       known,
       // An unlisted payee counts only if its description says software or it bills like a plan;
       // other repeating payments (rent, salaries, suppliers) stay out of the software total.
@@ -217,7 +251,7 @@ export function findRecurring(rows, { asOf = new Date() } = {}) {
 export function summarize({ candidates, period, hiddenOthers = 0 }, { asOf = new Date(), corrections = {} } = {}) {
   const isSoftware = (c) => corrections[c.vendor] ?? c.software;
   const byCost = (a, b) => b.monthlyCost - a.monthlyCost;
-  const tag = (c) => ({ ...c, corrected: c.vendor in corrections });
+  const tag = (c) => ({ ...c, id: c.id ?? c.vendor, corrected: c.vendor in corrections });
   const subs = candidates.filter(isSoftware).map(tag).sort(byCost);
   const others = candidates.filter((c) => !isSoftware(c)).map(tag).sort(byCost);
 
@@ -232,7 +266,9 @@ export function summarize({ candidates, period, hiddenOthers = 0 }, { asOf = new
     ).values(),
   ];
 
-  const cost = Object.fromEntries(active.map((s) => [s.vendor, s.trueMonthlyCost]));
+  const cost = {};
+  for (const s of active) cost[s.vendor] = (cost[s.vendor] || 0) + s.trueMonthlyCost;
+  const gst = active.filter((s) => s.international).map((s) => ({ ...s, gst: Math.round(s.lastAmount * GST_RATE) }));
   const sum = (list, key) => list.reduce((acc, s) => acc + s[key], 0);
   const soon = asOf.getTime() + 30 * DAY;
 
@@ -245,6 +281,13 @@ export function summarize({ candidates, period, hiddenOthers = 0 }, { asOf = new
     otherRecurring: others.length + hiddenOthers,
     totalMonthly: sum(active, 'monthlyCost'),
     totalTrueMonthly: sum(active, 'trueMonthlyCost'),
+    vendorCount: vendors.size,
+    vendorCost: cost,
+    // The same tool charged to two accounts. Not counted as a saving: it can be two teams' plans.
+    paidTwice: [...vendors].map((v) => active.filter((s) => s.vendor === v)).filter((g) => g.length > 1),
+    // Possible reverse-charge GST, kept out of the totals because it can usually be claimed back.
+    gst,
+    gstMonthly: Math.round(sum(gst, 'monthlyCost') * GST_RATE),
     overlaps,
     // Keeping the priciest tool in each overlapping group and dropping the rest.
     overlapSavings: overlaps.reduce((acc, g) => {

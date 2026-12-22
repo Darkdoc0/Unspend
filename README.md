@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>Find every rupee your company spends on software.</strong><br>
-  Drop a bank or card statement. See what you pay each month, which tools overlap, which prices went up,<br>
+  Drop your bank and card statements. See what you pay each month, which tools overlap, which prices went up,<br>
   which plans look forgotten, and what renews next. <strong>The statement never leaves your browser.</strong>
 </p>
 
@@ -41,7 +41,9 @@
 - **Overlaps:** two tools doing the same job (OpenAI and Anthropic, Zoom and Google Workspace), and what dropping one would save.
 - **Price rises:** a plan that now costs more than it used to.
 - **Forgotten plans:** a charge that stopped arriving.
-- **Hidden cost:** the card's forex markup and GST on dollar-billed tools.
+- **Hidden cost:** the card's forex markup on dollar-billed tools.
+- **GST to check:** the 18% IGST a GST-registered company pays itself (reverse charge) when a foreign tool's invoice shows no Indian GST, per tool.
+- **Paid twice:** the same tool charged to two accounts, when you read several statements together.
 - **Renewals:** what bills in the next 30 days, as a calendar file.
 
 <p align="center">
@@ -109,6 +111,7 @@ src/
   engine/              pure logic, no UI, fully tested
     detect.js          vendors, billing cycles, price rises, overlaps, forex cost, corrections
     statement.js       reads CSV, Excel or PDF (read-excel-file and pdf.js load only when needed)
+    merge.js           joins several files, counting overlapping days of one account once
     ics.js             renewal reminders as a calendar file
   lib/
     sample.js          the bundled sample statement and its analysis
@@ -145,7 +148,7 @@ With reduced motion on, nothing is pinned or scrubbed: the same scene is shown s
 ## Privacy
 
 - **No upload, no server, no account.** The statement is read in the tab and never sent anywhere. Fonts and photos are bundled, so the page makes no third-party requests (checked in Chrome DevTools, before and after analysing).
-- **What is saved, and where:** only the analysed report (tool names, amounts, dates) and your corrections, in this browser's `localStorage`, until you clear them. Other repeating payees are often people (salaries), so only their count is saved, never their names.
+- **What is saved, and where:** only the analysed report (tool names, amounts, dates, and a shortened file name when a tool is paid from two accounts, with long numbers cut to their last four digits) and your corrections, in this browser's `localStorage`, until you clear them. Other repeating payees are often people (salaries), so only their count is saved, never their names.
 - **The sample report is never saved.**
 
 ## Test data
@@ -177,6 +180,8 @@ grades Unspend against the key. Current result on every file: 23 of 23 found, ex
 
 - PDF reading is a heuristic: it groups text into lines and uses the running balance to tell debits from credits. Unusual bank layouts may need the CSV or Excel export.
 - The forex figure is an estimate (3.5% card markup plus 18% GST on it) for tools that usually bill in USD.
+- The GST figure is a prompt to check, not tax advice. A statement can't show whether an invoice already carried Indian GST, and it assumes a tool on the foreign list bills from abroad.
+- When several files are read together, Unspend works out which belong to the same account from their charges and payees. Two exports with little in common are treated as two accounts.
 - An unlisted tool with an odd price (₹1,640 rather than ₹1,499) is missed until you mark it; a gym or streaming plan on the company card can be guessed as software until you mark it *Not software*.
 - Old `.xls` Excel files are not read; save as `.xlsx` or CSV.
 - Not yet tested on a real iPhone or Android device (only emulated).

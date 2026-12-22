@@ -269,6 +269,13 @@ p { margin: 0; text-wrap: pretty; }
 .ledger-table .row-action { text-align: right; white-space: nowrap; padding-right: 0; }
 .correct-btn { font-size: 13px; color: var(--ink-3); }
 .correct-btn:hover, .correct-btn:focus-visible { color: var(--ink); }
+.account { display: block; font-family: var(--sans); font-size: 12.5px; font-weight: 400; color: var(--ink-2); overflow-wrap: anywhere; }
+.gst { margin-top: 56px; }
+.gst-lede { color: var(--ink-2); max-width: 62ch; margin: 12px 0 16px; }
+.gst-lede strong { color: var(--ink); }
+.ledger-table.gst-table { min-width: 0; }
+.gst-steps { margin: 20px 0 12px; padding: 0; list-style: none; max-width: 72ch; }
+.gst-steps li { padding: 6px 0; }
 .others { margin-top: 56px; }
 .others h2 { font-family: var(--serif); font-size: 28px; font-weight: 500; margin: 0 0 8px; }
 .others-lede { color: var(--ink-2); max-width: 62ch; margin: 0 0 16px; }
@@ -321,6 +328,8 @@ p { margin: 0; text-wrap: pretty; }
   .stats { grid-template-columns: 1fr; }
   .stats > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--rule); }
   .report-grid { grid-template-columns: 1fr; }
+  .ledger-table.gst-table :is(th, td) { padding-right: 10px; }
+  .ledger-table.gst-table :is(th, td):last-child { padding-right: 0; }
   .bar-row { grid-template-columns: 7rem 1fr 4.8rem; gap: 10px; }
 }
 

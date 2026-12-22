@@ -56,23 +56,29 @@ export default function Dashboard({ result, corrections, onCorrect, onForgetCorr
   }, []);
   const subs = result.subscriptions;
   const active = subs.filter((s) => !s.possiblyCancelled);
-  const byVendor = Object.fromEntries(subs.map((s) => [s.vendor, s]));
   const forexExtra = result.totalTrueMonthly - result.totalMonthly;
   const next = result.upcoming[0];
   const ranked = [...active].sort((a, b) => b.trueMonthlyCost - a.trueMonthlyCost);
   const top = ranked[0]?.trueMonthlyCost || 1;
 
   const stories = [
+    ...result.paidTwice.map((g) => ({
+      key: 'd' + g[0].vendor,
+      label: 'Paid twice',
+      tone: 'loss',
+      title: `${g[0].vendor} is charged to ${g.length} accounts`,
+      text: `${g.map((s) => `${inr(s.monthlyCost)} a month from ${s.account}`).join(', ')}. Fine if two teams each need a plan; if not, cancel one.`,
+    })),
     ...result.overlaps.map((g) => ({
       key: 'o' + g.join(),
       label: 'Overlap',
       title: `${g.join(' and ')} do the same job`,
-      text: `Together ${inr(g.reduce((a, v) => a + byVendor[v].trueMonthlyCost, 0))} a month. Keep the one your team actually opens.`,
+      text: `Together ${inr(g.reduce((a, v) => a + result.vendorCost[v], 0))} a month. Keep the one your team actually opens.`,
     })),
     ...active
       .filter((s) => s.priceIncrease)
       .map((s) => ({
-        key: 'h' + s.vendor,
+        key: 'h' + s.id,
         label: 'Price went up',
         tone: 'loss',
         title: `${s.vendor} now costs ${inr(s.lastAmount)}`,
@@ -81,7 +87,7 @@ export default function Dashboard({ result, corrections, onCorrect, onForgetCorr
     ...subs
       .filter((s) => s.possiblyCancelled)
       .map((s) => ({
-        key: 's' + s.vendor,
+        key: 's' + s.id,
         label: 'Looks stopped',
         title: `No ${s.vendor} charge since ${shortDate(s.lastCharged)}`,
         text: "If you cancelled it, you're done. If not, the card on file may have changed.",
@@ -102,6 +108,7 @@ export default function Dashboard({ result, corrections, onCorrect, onForgetCorr
         <span className="report-dateline">
           Software spend report
           {result.period?.from && <>, statement {shortDate(result.period.from)} to {shortDate(result.period.to)}</>}
+          {result.period?.files > 1 && <>, from {result.period.files} files</>}
           {result.analysedAt && <>, read {result.analysedAt}</>}
           {result.sample && <strong className="sample-flag">Sample statement</strong>}
         </span>
@@ -130,10 +137,10 @@ export default function Dashboard({ result, corrections, onCorrect, onForgetCorr
             {!subs.length
               ? 'If one of the repeating payments below is software, count it and Unspend will add it.'
               : active.length
-              ? `That is ${inr(result.totalMonthly * 12)} a year across ${active.length} active ${active.length === 1 ? 'tool' : 'tools'}.`
+              ? `That is ${inr(result.totalMonthly * 12)} a year across ${result.vendorCount} active ${result.vendorCount === 1 ? 'tool' : 'tools'}.`
               : `The ${subs.length === 1 ? 'plan' : 'plans'} below stopped charging before the statement ended.`}
             {result.overlapSavings > 0 && <> Dropping overlapping tools would save about {inr(result.overlapSavings)} a month.</>}
-            {forexExtra > 0 && <> Another {inr(forexExtra)} a month disappears into forex markup and GST.</>}
+            {forexExtra > 0 && <> Another {inr(forexExtra)} a month disappears into your card&apos;s forex markup.</>}
             {result.otherRecurring > 0 && (
               <>
                 {' '}
@@ -154,12 +161,12 @@ export default function Dashboard({ result, corrections, onCorrect, onForgetCorr
             <dd className="stat-note">by dropping overlapping tools</dd>
           </motion.div>
           <motion.div variants={item}>
-            <dt>Hidden forex and GST</dt>
+            <dt>Hidden forex cost</dt>
             <dd className="stat-figure">
               <Money value={forexExtra} />
               <small> a month</small>
             </dd>
-            <dd className="stat-note">estimated on dollar-billed tools</dd>
+            <dd className="stat-note">card markup on dollar-billed tools, estimated</dd>
           </motion.div>
           <motion.div variants={item}>
             <dt>Next renewal</dt>
@@ -178,8 +185,11 @@ export default function Dashboard({ result, corrections, onCorrect, onForgetCorr
             <p className="section-note">Per month, including estimated forex. Hover or tap a bar for the yearly figure.</p>
             <ol className="bars">
               {ranked.map((s, i) => (
-                <li key={s.vendor} className="bar-row" tabIndex={0} aria-label={`${s.vendor}: ${inr(s.trueMonthlyCost)} a month, ${inr(s.trueMonthlyCost * 12)} a year`}>
-                  <span className="bar-name">{s.vendor}</span>
+                <li key={s.id} className="bar-row" tabIndex={0} aria-label={`${s.id}: ${inr(s.trueMonthlyCost)} a month, ${inr(s.trueMonthlyCost * 12)} a year`}>
+                  <span className="bar-name">
+                    {s.vendor}
+                    {s.account && <small className="account">{s.account}</small>}
+                  </span>
                   <span className="bar-track" aria-hidden="true">
                     <motion.span
                       className="bar-fill"
@@ -245,12 +255,13 @@ export default function Dashboard({ result, corrections, onCorrect, onForgetCorr
                 {subs.map((s) => {
                   const days = daysUntil(s.nextRenewal);
                   return (
-                    <tr key={s.vendor} className={s.possiblyCancelled ? 'is-dim' : ''}>
+                    <tr key={s.id} className={s.possiblyCancelled ? 'is-dim' : ''}>
                       <th scope="row">
                         {s.vendor}
                         {s.priceIncrease && <span className="tag is-loss">price up</span>}
                         {s.possiblyCancelled && <span className="tag">stopped?</span>}
                         {!s.known && !s.guessed && <span className="tag">unrecognised</span>}
+                        {s.account && <small className="account">{s.account}</small>}
                       </th>
                       <td className="cap">{s.cadence === 'unconfirmed' ? 'yearly?' : s.cadence}</td>
                       <td className="num">{inr(s.monthlyCost)}</td>
@@ -276,6 +287,51 @@ export default function Dashboard({ result, corrections, onCorrect, onForgetCorr
           </div>
         </section>
 
+        {result.gst.length > 0 && (
+          <section aria-labelledby="gst-title" className="gst">
+            <h2 id="gst-title">GST to check on foreign tools</h2>
+            <p className="gst-lede">
+              If your company is GST-registered and one of these invoices shows no Indian GST, you pay the 18% IGST yourself
+              (reverse charge). That would be about <strong>{inr(result.gstMonthly)} a month</strong> in all, usually claimed
+              back in the same return, so it is not added to your total.
+            </p>
+            <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="gst-title">
+              <table className="ledger-table gst-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Tool</th>
+                    <th scope="col">Last charged</th>
+                    <th scope="col" className="num">Amount</th>
+                    <th scope="col" className="num">18% IGST</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.gst.map((s) => (
+                    <tr key={s.id}>
+                      <th scope="row">
+                        {s.vendor}
+                        {s.account && <small className="account">{s.account}</small>}
+                      </th>
+                      <td>{shortDate(s.lastCharged)}</td>
+                      <td className="num">{inr(s.lastAmount)}</td>
+                      <td className="num">{inr(s.gst)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="gst-steps">
+              <li><strong>No GST on the invoice:</strong> pay it in GSTR-3B table 3.1(d) and claim the credit in table 4(A)(2).</li>
+              <li><strong>Indian GST already on it:</strong> nothing more to pay. Check that it shows your GSTIN, or you may lose the credit.</li>
+              <li><strong>Not GST-registered:</strong> skip this section.</li>
+            </ul>
+            <p className="section-note">
+              An estimate from tools that usually bill from abroad. A statement can&apos;t show what an invoice says, so confirm
+              with your accountant.
+            </p>
+          </section>
+        )}
+
         {result.others.length > 0 && (
           <section aria-labelledby="others-title" className="others">
             <h2 id="others-title">Left out as not software</h2>
@@ -289,7 +345,7 @@ export default function Dashboard({ result, corrections, onCorrect, onForgetCorr
               </summary>
               <ul className="others-list">
                 {result.others.map((o) => (
-                  <li key={o.vendor}>
+                  <li key={o.id}>
                     <span className="others-name">{o.vendor}</span>
                     <span className="cap">{o.cadence === 'unconfirmed' ? 'once' : o.cadence}</span>
                     <span className="num">{inr(o.monthlyCost)} a month</span>

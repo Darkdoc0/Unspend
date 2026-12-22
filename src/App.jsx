@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { detectSubscriptions, summarize } from './engine/detect.js';
 import { readStatement } from './engine/statement.js';
+import { mergeStatements } from './engine/merge.js';
 import { analyseSample } from './lib/sample.js';
 import { springs } from './lib/motion.js';
 import Landing from './components/Landing.jsx';
@@ -59,7 +60,7 @@ export default function App() {
   const [corrections, setCorrections] = useState(loadCorrections);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [locked, setLocked] = useState(null); // a PDF waiting for its password
+  const [locked, setLocked] = useState(null); // { files, read }: files[0] is a PDF waiting for its password
   const [startAt, setStartAt] = useState('top'); // where the landing page opens after leaving a report
 
   function show(r, { sample = false } = {}) {
@@ -99,7 +100,7 @@ export default function App() {
       await task();
     } catch (e) {
       if (e?.name === 'PasswordException') {
-        setError(locked ? "That password didn't work. Try again." : '');
+        setError(e.wrongPassword ? "That password didn't work. Try again." : '');
       } else {
         setError(e?.message || 'Could not read this file.');
       }
@@ -108,16 +109,27 @@ export default function App() {
     }
   }
 
-  const analyse = (file, password) =>
+  // Reads the files in turn. A locked PDF pauses the run; unlocking it carries on from there, trying the
+  // same password on the rest, since one bank's statements usually share it.
+  const analyse = (files, password, done = []) =>
     run(async () => {
-      try {
-        const rows = await readStatement(file, password);
-        setLocked(null); // the file opened, so the password form is done whatever the result
-        show(detectSubscriptions(rows, { corrections }));
-      } catch (e) {
-        if (e?.name === 'PasswordException') setLocked(file);
-        throw e;
+      const read = [...done];
+      const total = done.length + files.length;
+      for (const [i, file] of files.entries()) {
+        try {
+          read.push({ name: file.name, rows: await readStatement(file, password) });
+        } catch (e) {
+          if (e?.name === 'PasswordException') {
+            setLocked({ files: files.slice(i), read });
+            throw Object.assign(e, { wrongPassword: Boolean(password) && i === 0 });
+          }
+          throw total > 1 ? new Error(`${file.name}: ${e?.message || 'could not be read.'} Nothing was analysed; leave it out and try again.`) : e;
+        }
       }
+      setLocked(null); // every file opened, so the password form is done whatever the result
+      const r = detectSubscriptions(mergeStatements(read), { corrections });
+      r.period.files = total;
+      show(r);
     });
 
   function reset(toUpload = true) {
@@ -154,7 +166,8 @@ export default function App() {
                 busy,
                 error,
                 locked,
-                onFile: analyse,
+                onFiles: (files) => analyse(files),
+                onUnlock: (password) => analyse(locked.files, password, locked.read),
                 onSample: () => run(async () => show(analyseSample(corrections), { sample: true })),
                 onCancel: () => {
                   setLocked(null);

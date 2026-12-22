@@ -7,7 +7,7 @@ export function renewalsIcs(subscriptions) {
     const name = s.vendor.replace(/[,;\\]/g, ' ');
     return [
       'BEGIN:VEVENT',
-      `UID:${name.replace(/\W/g, '')}-renewal@unspend`, // stable, so re-importing updates instead of duplicating
+      `UID:${(s.id ?? s.vendor).replace(/\W/g, '')}-renewal@unspend`, // stable, so re-importing updates instead of duplicating
       `DTSTAMP:${day}T000000Z`,
       `DTSTART;VALUE=DATE:${day}`,
       `RRULE:${RRULE[s.cadence]}`,
